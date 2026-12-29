@@ -1,0 +1,4 @@
+#!/bin/sh
+set -eu
+python3 -I -B governance/check.py --staged --base HEAD
+exec python3 -I -B governance/test_check.py

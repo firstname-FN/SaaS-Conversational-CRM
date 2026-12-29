@@ -1,0 +1,409 @@
+.desk {
+  margin-bottom: 26px;
+  container-type: inline-size;
+  overflow-wrap: anywhere;
+}
+.desk .card {
+  min-width: 0;
+  padding: 22px;
+}
+.desk small,
+.desk p {
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.55;
+}
+.desk .desk-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.desk h2 {
+  font-size: 26px;
+  letter-spacing: -0.6px;
+  margin: 2px 0 0;
+  text-transform: none;
+}
+.desk h3 {
+  font-size: 17px;
+  margin: 0 0 4px;
+  letter-spacing: -0.3px;
+}
+.desk h4 {
+  margin: 16px 0 6px;
+}
+.desk button {
+  font-size: 14px;
+  gap: 7px;
+}
+.desk .line {
+  flex-wrap: wrap;
+}
+.desk .desk-tabs {
+  display: flex;
+  gap: 20px;
+  flex-wrap: wrap;
+  border-bottom: 1px solid #dce3ed;
+  margin: 18px 0;
+}
+.desk-tabs button {
+  color: var(--muted);
+  border-radius: 0;
+  border-bottom: 3px solid transparent;
+  padding: 0 2px 8px;
+}
+.desk-tabs button[aria-pressed="true"] {
+  color: var(--accent);
+  border-color: currentColor;
+}
+.desk .desk-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: end;
+  margin: 10px 0;
+}
+.desk .desk-actions > * {
+  max-width: 100%;
+}
+.desk .desk-actions .secondary[aria-pressed="true"],
+.desk button.desk-team[aria-pressed="true"] {
+  color: var(--accent);
+  background: var(--tint);
+  border-color: currentColor;
+}
+.desk .desk-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  margin: 18px 0;
+}
+.desk .desk-metrics button {
+  display: grid;
+  text-align: left;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 2px 6px;
+  border-radius: 15px;
+  padding: 18px;
+  min-height: 98px;
+}
+.desk-metrics strong {
+  font-size: 28px;
+  line-height: 1.1;
+  letter-spacing: -0.8px;
+}
+.desk-metrics span {
+  grid-row: 1/3;
+  grid-column: 2;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: #f2edff;
+  color: #6840bd;
+}
+.desk-metrics .overdue span {
+  background: #ffece9;
+  color: #b63824;
+}
+.desk-metrics .today span {
+  background: #e4f2ff;
+  color: #1564b5;
+}
+.desk-metrics .done span {
+  background: #ddf6ee;
+  color: #0f755c;
+}
+.desk-metrics span svg {
+  width: 21px;
+  height: 21px;
+}
+.desk-metrics button:hover,
+.desk-metrics button[aria-pressed="true"] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.desk-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 2.25fr) minmax(240px, 1fr);
+  align-items: start;
+  gap: 18px;
+}
+.desk-side {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.desk .desk-side h2 {
+  text-transform: capitalize;
+  margin: 8px 0 0;
+  font-size: 21px;
+}
+.desk-side .card > div + div,
+.desk-side h2 + div {
+  margin-top: 15px;
+}
+.desk-side .count {
+  text-transform: capitalize;
+}
+.desk-side .card > div b {
+  font-size: 13px;
+}
+.desk-side progress {
+  display: block;
+  accent-color: var(--accent);
+  width: 100%;
+  height: 10px;
+  margin: 6px 0;
+}
+.desk button.desk-team {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  text-align: left;
+  gap: 2px;
+  margin: 10px 0 0;
+  width: 100%;
+  font-size: 13px;
+  background: #f6f8fb;
+  border: 1px solid var(--line);
+  padding: 10px;
+}
+.desk-team small {
+  grid-column: 1/-1;
+  font-weight: 400;
+}
+.desk .desk-toggle {
+  display: grid;
+  text-align: left;
+  grid-template-columns: auto minmax(0, 1fr) minmax(110px, auto) auto;
+  align-items: center;
+  width: 100%;
+  padding: 15px 0;
+  gap: 12px;
+}
+.desk-toggle small,
+.desk-toggle b,
+.desk-toggle strong {
+  display: block;
+}
+.desk-toggle small {
+  font-size: 12px;
+  font-weight: 400;
+  margin-top: 3px;
+}
+.desk-toggle .desk-due {
+  text-align: right;
+  font-size: 13px;
+}
+.desk-due.overdue small {
+  color: #ab361b;
+  font-weight: 600;
+}
+.desk-due.done small {
+  color: #08715a;
+}
+.desk-toggle .desk-avatar {
+  display: grid;
+  place-items: center;
+  width: 37px;
+  height: 37px;
+  border-radius: 50%;
+  background: var(--tint);
+  color: var(--accent);
+  font-size: 16px;
+}
+.desk-toggle:hover,
+.desk .desk-team:hover {
+  background: #f8f9fc;
+}
+.desk-toggle[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+.desk-row {
+  border-top: 1px solid var(--line);
+}
+.desk-editor {
+  background: #f6f8fc;
+  border-radius: 12px;
+  padding: 14px;
+  margin: 0 0 12px;
+}
+.desk-empty {
+  text-align: center;
+  padding: 38px 5%;
+  border-block: 1px solid var(--line);
+}
+.desk-empty svg {
+  width: 32px;
+  height: 32px;
+  margin: 0 auto 12px;
+  color: var(--accent);
+}
+.desk .desk-note {
+  margin: 12px 0;
+  padding: 12px;
+  border-radius: 10px;
+  background: var(--tint);
+  color: var(--accent);
+}
+.desk-saved summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-weight: 600;
+  font-size: 13px;
+  min-height: 48px;
+  padding: 12px 0;
+}
+.desk label {
+  display: block;
+  font-weight: 600;
+  font-size: 13px;
+  margin: 10px 0;
+  min-width: 0;
+}
+.desk-actions label {
+  margin: 0;
+}
+.desk input:not([type="checkbox"]),
+.desk select {
+  max-width: 100%;
+  font-size: 14px;
+  border-radius: 9px;
+  border: 1px solid #8795a8;
+  background: white;
+  padding: 8px 10px;
+  color: #1d304b;
+}
+.desk label input:not([type="checkbox"]),
+.desk label select {
+  width: 100%;
+  display: block;
+  margin-top: 4px;
+}
+/* Keep the native indicator small; the whole label toggles it. */
+.desk label:has(> input[type="checkbox"]) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 48px;
+  min-height: 48px;
+}
+.desk input[type="checkbox"] {
+  flex: none;
+  margin: 0;
+  width: 19px;
+  height: 19px;
+  min-width: 0;
+  min-height: 0;
+  vertical-align: middle;
+  accent-color: var(--accent);
+}
+.desk-config {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px;
+}
+.desk-config > div {
+  min-width: 0;
+}
+@container (max-width:810px) {
+  .desk-grid,
+  .desk-config {
+    grid-template-columns: 100%;
+  }
+  .desk-side {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 225px), 1fr));
+  }
+  .desk .desk-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+}
+@container (max-width:510px) {
+  .desk .card {
+    padding: 15px;
+  }
+  .desk .desk-tabs {
+    gap: 10px;
+  }
+  .desk .desk-tabs button {
+    font-size: 13px;
+  }
+  .desk-tabs svg {
+    display: none;
+  }
+  .desk .desk-toggle {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 5px 9px;
+  }
+  .desk-toggle .desk-due {
+    grid-column: 2;
+    text-align: left;
+  }
+  .desk-toggle svg {
+    grid-column: 3;
+    grid-row: 1/3;
+  }
+  .desk .desk-metrics button {
+    padding: 12px;
+  }
+  .desk-metrics span {
+    width: 30px;
+    height: 30px;
+  }
+  .desk-metrics strong {
+    font-size: 22px;
+  }
+  .desk-metrics small {
+    font-size: 12px;
+  }
+  .desk .desk-actions label {
+    width: 100%;
+  }
+  .desk .desk-actions input,
+  .desk .desk-actions select {
+    font-size: 16px;
+  }
+}
+.desk .desk-actions > select,
+.desk .desk-actions > input,
+.desk .link {
+  width: auto;
+}
+.desk .link {
+  padding: 0 2px;
+  border: 0;
+}
+.desk-side .link {
+  width: 100%;
+  margin-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.desk .desk-actions > select {
+  flex: 1 1 120px;
+}
+.desk .desk-actions > input {
+  flex: 1 1 140px;
+}
+.desk .desk-team {
+  overflow-wrap: anywhere;
+}
+@container (max-width: 380px) {
+  .desk .desk-metrics button {
+    grid-template-columns: 1fr;
+  }
+  .desk-metrics span {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .desk-metrics small {
+    grid-column: 1 / -1;
+  }
+  .desk .desk-team {
+    grid-template-columns: 1fr;
+  }
+}

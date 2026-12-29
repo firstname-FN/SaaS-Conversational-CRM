@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>OmniFlow · Platform console</title>
+    <link rel="stylesheet" href="/style.css" />
+    <script type="module" src="/main.js"></script>
+  </head>
+  <body>
+    <aside>
+      <div class="brand">
+        <svg width="34" height="34" viewBox="0 0 36 36" aria-hidden="true">
+          <rect width="36" height="36" rx="11" fill="#7163ef" />
+          <path
+            d="M7 21L14 12 22 24 29 15"
+            stroke="white"
+            stroke-width="4"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            fill="none"
+          /></svg
+        >OmniFlow
+      </div>
+      <nav aria-label="Platform" hidden>
+        <div id="administration" hidden>
+          <button id="analytics">Analytics</button>
+          <button id="support">Support access</button>
+          <button id="workspaces">Workspaces</button>
+          <button id="plans">Plans &amp; pricing</button>
+          <button id="coupons">Coupons</button>
+          <button id="subscriptions">Subscriptions</button>
+          <button id="invoices">Invoices</button>
+          <button id="settlements">Settlements</button>
+          <button id="partners">Partners</button>
+          <button id="controls">Feature controls</button>
+          <button id="defaults">Defaults &amp; notices</button>
+        </div>
+        <button id="staff" aria-current="page">Staff &amp; security</button>
+        <button id="reviews" hidden>Incident reviews</button>
+        <button id="audit" hidden>Audit history</button>
+      </nav>
+      <p>Local platform console<br />No CRM data access</p>
+    </aside>
+    <main>
+      <header><strong>Platform console</strong><button id="exit" hidden>Sign out</button></header>
+      <div class="content">
+        <p id="notice" role="status">Checking platform session…</p>
+        <section id="panel" aria-busy="true"></section>
+        <button id="refresh">Check session</button>
+      </div>
+    </main>
+    <dialog aria-labelledby="title">
+      <h2 id="title">Manage staff access</h2>
+      <p id="person"></p>
+      <label
+        >Permission<select id="permission">
+          <option value="session">Session only</option>
+          <option value="personal_history">Personal security history</option>
+          <option value="disabled">Revoke access</option>
+        </select></label
+      >
+      <label id="duration"
+        >Expires after<select id="hours">
+          <option value="1">1 hour</option>
+          <option value="8">8 hours</option>
+          <option value="24">24 hours</option>
+        </select></label
+      >
+      <label
+        >Reason<select id="reason">
+          <option value="assignment">Duty assignment</option>
+          <option value="review">Security review</option>
+          <option value="offboarding">Offboarding</option>
+        </select></label
+      >
+      <p id="impact"></p>
+      <div class="row">
+        <button id="cancel">Cancel</button><button class="primary" id="confirm">Confirm change</button>
+      </div>
+    </dialog>
+    <dialog id="business-dialog" aria-labelledby="business-title"></dialog>
+  </body>
+</html>

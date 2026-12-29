@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>OmniFlow · Workspace support</title>
+    <link rel="stylesheet" href="/style.css" />
+    <script type="module" src="/support.js"></script>
+  </head>
+  <body>
+    <aside>
+      <div class="brand">OmniFlow</div>
+      <nav aria-label="Workspace"><button aria-current="page" id="refresh">Refresh support</button></nav>
+      <p>Workspace owner<br />Local support rehearsal</p>
+    </aside>
+    <main>
+      <header><strong>Workspace support</strong><span class="tag" id="workspace"></span></header>
+      <div class="content">
+        <p id="notice" role="status">Checking owner session…</p>
+        <section id="panel"></section>
+        <button id="retry">Check session</button>
+      </div>
+    </main>
+  </body>
+</html>

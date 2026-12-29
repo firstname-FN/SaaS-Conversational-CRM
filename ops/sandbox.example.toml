@@ -1,0 +1,15 @@
+# Inert template. Checked explicitly, never auto-loaded. No credentials or real endpoints.
+environment = "sandbox"
+origin = "https://workspace.example.invalid"
+assertion_issuer = "https://bridge.example.invalid"
+provider_issuer = "https://provider.example.invalid/auth/v1"
+db_host = "database.example.invalid"
+db_port = 5432
+database = "postgres"
+transport = "direct"
+# Session naming is for offline review only. Startup requires direct TLS.
+project_suffix = ""
+pool_max = 1
+peak_processes = 2
+# Two direct logins per role across instances. Not a provider quota.
+client_budget = 4
