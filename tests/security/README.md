@@ -1,5 +1,13 @@
 # T · Project QA test plan and security review
 
+## Step AM sustained and scale drills
+
+**C57 · QA15.** Follow the [Step L isolation rules](#step-l-local-readiness-drill) on Linux. In the reviewed local environment run `"$PY" -B tests/security/run_local.py "$PG_BIN" --scale` once and `--soak` three times sequentially, stopping on failure. Each invocation builds a fresh cluster. Record only aggregate [results](../../docs/PHASE-1.md#step-am-sustained-local-validation). Do not run competing test suites or aim the harness at preview ports.
+
+- Scale seeds two synthetic team fixtures at their 500-contact caps with 1,000 enquiries each. Step through 10/20/50 simultaneous offers using 2/4/10 signed owner sessions, then 20 sequential checks. Sample each burst separately, require the pool to return idle and re-read both workspaces within 60 s. This measures concurrency, not a sustained ten-user workload.
+- Soak keeps the Step L workload. Record process RSS and high-water mark in KiB, live tasks and idle/total pool at warm-up end and every 400 measured requests. Retire completed task batches before renewal, retaining timing tuples. Renew through the normal exchange at 400 and 800. Include renewal reads in checkout, not route percentiles. Pool size may shrink as unused connections expire.
+- Pilot, scale and soak now run the [interrupted receipt check](#step-al-local-measurements) after pending-work reconciliation. Only probe ends with pending work. Require exact committed identities, not just counts. Keep the real lease, stale-fence denial and 60 s timeout. Queue drain and interruption are separate from backup recovery.
+
 ## Step AL local measurements
 
 Use the [Step L isolation procedure](#step-l-local-readiness-drill). Run `--probe` then `--pilot` sequentially per API revision with the same [instrumented harness](test_readiness.py). Compare the C55 and C56 workspace handlers only. Do not run anything else against the fixtures. [Results and limits](../../docs/PHASE-1.md#step-al-performance-and-recovery).

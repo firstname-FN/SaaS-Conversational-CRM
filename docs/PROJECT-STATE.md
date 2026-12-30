@@ -2,6 +2,8 @@
 
 ## Session handoff
 
+**2026-12-30 · C57/H57 · Step AM · workspace clock.** [Local sustained and scale diagnostics](PHASE-1.md#step-am-sustained-local-validation) completed after preview refresh and Step AL commit `92def43`. No product, infrastructure or permission change. Next: agree peak and tail criteria, assign independent QA08 and QA15 review. Step O NO-GO, GATE-19 pending, GATE-20 unauthorized, Phase 2 locked.
+
 **2026-12-29 · C56/H56 · Step AL · workspace clock.** Owner approved [local optimization, controlled synthetic load and regression](PHASE-1.md#step-al-performance-and-recovery) only. Owner workspace calls halved; pilot recovery reconciled all captures. No external activation, infrastructure or production data. Next decision: agree workload and budgets before independently witnessed sustained tests. QA08 and QA15 open; Step O NO-GO, GATE-19 pending, GATE-20 unauthorized, Phase 2 locked.
 
 **2026-12-29 · C55/H55 · Step AK · workspace clock.** Owner approved [local device and keyboard work](PHASE-1.md#step-ak-device-and-keyboard-access) and regression only. [AK-01–03](KNOWN-ISSUES.md#step-ak-qa08-returns) locally corrected; [QA08](../tests/security/README.md#step-ak-device-regression) and QA15 open. Next decision: assign independent device checks or authorize bounded performance and recovery work. No external activation or infrastructure change. GATE-19 pending, GATE-20 unauthorized, Phase 2 locked.

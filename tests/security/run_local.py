@@ -8,11 +8,11 @@ import sys
 import tempfile
 
 activation = len(sys.argv) >= 3 and sys.argv[2] == "--activation"
-pilot = len(sys.argv) == 3 and sys.argv[2] in ('--probe','--pilot','--soak')
+pilot = len(sys.argv) == 3 and sys.argv[2] in ('--probe','--pilot','--soak','--scale')
 if activation and len(sys.argv) not in (3,5):
     raise SystemExit("--activation [TOOL_DIR DIST]")
 if not activation and not pilot and len(sys.argv) != 2 and not (len(sys.argv) == 5 and sys.argv[2] == '--browser'):
-    raise SystemExit('run_local.py PG_BIN [--browser TOOL_DIR DIST | --probe | --pilot | --soak]')
+    raise SystemExit('run_local.py PG_BIN [--browser TOOL_DIR DIST | --probe | --pilot | --soak | --scale]')
 BINS = Path(sys.argv[1]).resolve()
 ROOT = Path(__file__).resolve().parents[2]
 if os.geteuid() == 0 or sys.version_info < (3, 12):

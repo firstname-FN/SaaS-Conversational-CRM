@@ -1,5 +1,44 @@
 # Phase 1 · local foundation handoff
 
+## Step AM sustained local validation
+
+**C57/H57 · QA15 · diagnostic, not independent acceptance.** Customer and restricted operator assets from `92def43` were previewed separately. No live identity or privileged session was attached. Only test runners and documentation changed in AM. The [procedure](../tests/security/README.md#step-am-sustained-and-scale-drills) uses disposable PostgreSQL 17.12, CPython 3.12 and in-process ASGI. These are not browser, WAN or managed-service timings.
+
+Three sequential fresh clusters, each with two tenants, 100 contacts and 500 enquiries apiece. Four owner sessions, 80:20 skew. Each run returned 200 for a separate burst of 50, 120 warm-ups and 1,200 measured offers at 2/s over ten minutes. Two session refresh rounds per run. All paced routes met the [proposed](PLAN.md#step-ad-budget-decisions) per-run p95 bounds (300 ms reads, 600 ms writes) with zero unexpected errors. Nearest-rank milliseconds:
+
+| Run | Route | n | p50 | p95 | p99 | Hold p95 |
+|---|---|---:|---:|---:|---:|---:|
+| 1 | list | 480 | 20.11 | 29.53 | 36.62 | 22.6 |
+| 1 | search | 480 | 20.29 | 30.75 | 46.37 | 23.5 |
+| 1 | workspace | 120 | 38.95 | 55.85 | 65.31 | 49.28 |
+| 1 | capture | 120 | 21.81 | 32.18 | 43.11 | 24.59 |
+| 2 | list | 480 | 21.2 | 30.37 | 39.42 | 23.57 |
+| 2 | search | 480 | 21.07 | 31.07 | 38.64 | 23.79 |
+| 2 | workspace | 120 | 37.8 | 51.32 | 67.44 | 46.37 |
+| 2 | capture | 120 | 23.33 | 30.81 | 36.44 | 24.22 |
+| 3 | list | 480 | 20.52 | 29.39 | 37.16 | 22.46 |
+| 3 | search | 480 | 20.69 | 29.46 | 37.32 | 23.09 |
+| 3 | workspace | 120 | 38.94 | 52.52 | 67.27 | 47.5 |
+| 3 | capture | 120 | 21.48 | 29.29 | 43.27 | 23.75 |
+
+| Run | Burst response / checkout p95 ms | Paced checkout p95 ms | Lag p95 ms | Drain / age p95 s | Recovery s | RSS KiB at 0 / 400 / 800 / 1200 |
+|---|---:|---:|---:|---:|---:|---:|
+| 1 | 470.73 / 434.36 | 0.88 | 3.11 | 4.688 / 6.825 | 30.028 | 76376 / 76376 / 76640 / 76640 |
+| 2 | 642.67 / 603.7 | 0.93 | 3.15 | 5.308 / 7.399 | 30.032 | 76752 / 76752 / 77016 / 77016 |
+| 3 | 620.33 / 575.56 | 0.9 | 3.06 | 5.321 / 7.585 | 30.024 | 76204 / 76204 / 76468 / 76468 |
+
+Each drain covered 1,000 initial facts. After timing, each run reconciled all 137 additional tenant/enquiry pairs including burst and warm-up, rejected a stale acknowledgement after lease expiry and left no unfinished work. All sampled connections were idle at checkpoints with one live asyncio task. RSS covers the client/API test process, not PostgreSQL or the whole host. These short observations cannot rule out slow leaks.
+
+**Separate larger fixture.** Two tenants each with 500 contacts and 1,000 enquiries. Two workers drained 2,000 initial facts in 9.25 s (age p95 14.646 s). All 80 burst and 20 sequential requests returned 200. Ten captures reconciled after interruption in 30.03 s. The tier changes both session count and simultaneous requests; sessions are not distinct users. Do not compare this balanced mix directly to the skewed sustained runs.
+
+| Sessions | Simultaneous requests | Response p95 ms | Checkout p95 ms | Two subsequent workspace reads ms |
+|---:|---:|---:|---:|---:|
+| 2 | 10 | 136.02 | 80.59 | 72.88 |
+| 4 | 20 | 225.38 | 186.14 | 77.51 |
+| 10 | 50 | 545.53 | 498.72 | 73.79 |
+
+**Decision:** keep current pooling and admission controls. Checkout delay grows under burst pressure. There is no agreed burst or p99 budget; percentiles cannot be subtracted to infer processing time. Capacity at sustained peak, mixed roles under load, multi-hour memory stability, operator recovery and safe reopening remain unverified. No new infrastructure, production data or external services.
+
 ## Step AL performance and recovery
 
 **C56/H56 · local diagnostic, not QA15 acceptance.** The owner workspace read used 12 database method calls. [The API](../services/api/foundation.py) now reads profile, viewer, transaction time and permitted reports in one statement. Restricted fields remain absent. Activity, devices and summary are separate reads; a final live principal check rejects mid-read revocation. This is not a transaction-wide snapshot. No schema, session, pool, timeout, worker, dependency or infrastructure change.

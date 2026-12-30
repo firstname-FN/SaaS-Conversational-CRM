@@ -5,6 +5,7 @@ from contextlib import asynccontextmanager
 from contextvars import ContextVar
 from datetime import datetime
 import json
+import resource
 from math import ceil
 from pathlib import Path
 import sys
@@ -50,6 +51,8 @@ class Readiness(unittest.IsolatedAsyncioTestCase):
 
     async def asyncSetUp(self):
         await fixture.AccessTests.asyncSetUp(self)
+        self.scale = sys.argv[2] == '--scale'
+        self.contacts, self.seed = (500,1000) if self.scale else (100,500)
         self.tenants = (self.tenant, uuid4())
         self.assertEqual(await self.exchange(self.other, self.owner, 'provision', self.tenants[1]),204)
         await self.read(self.other)
@@ -57,18 +60,24 @@ class Readiness(unittest.IsolatedAsyncioTestCase):
         for i, tenant in enumerate(self.tenants):
             await self.db.executemany('INSERT INTO private.members(tenant,subject,capability) VALUES($1,$2,$3)',
                 [(tenant,uuid4(),role) for role in ('admin','sales_agent','supervisor','readonly','content_manager')])
+            if self.scale:
+                # Larger disposable team fixture only. Keep the actual cap enforced.
+                await self.db.execute("UPDATE private.tenants SET plan='team',contact_limit=$2 WHERE id=$1",
+                                      tenant,self.contacts)
             async with self.db.transaction():
                 await self.db.execute("SELECT set_config('omni.session',encode(verifier,'hex'),true) FROM private.sessions WHERE tenant=$1",tenant)
                 count = await self.db.fetchval("""SELECT count(crm.capture(gen_random_uuid(),
-                    'P'||$1::text||'-'||(n%100),'Synthetic contact','Item '||n,'normal',NULL))
-                    FROM generate_series(1,500) n""", str(i))
-                self.assertEqual(count,500)
-            self.assertEqual(await self.db.fetchval('SELECT contact_count FROM private.tenants WHERE id=$1',tenant),100)
-            client = await self.enterAsyncContext(httpx.AsyncClient(transport=httpx.ASGITransport(app=self.app),
-                base_url=self.origin,headers={'Origin':self.origin,'X-Omni-Request':'1','Content-Type':'application/json'}))
-            self.clients.append(client)
-            self.assertEqual(await self.exchange(client,self.owner,'session',tenant),204)
-            await self.read(client)
+                    'P'||$1::text||'-'||(n%$2::int),'Synthetic contact','Item '||n,'normal',NULL))
+                    FROM generate_series(1,$3::int) n""", str(i),self.contacts,self.seed)
+                self.assertEqual(count,self.seed)
+            self.assertEqual(await self.db.fetchval('SELECT contact_count FROM private.tenants WHERE id=$1',tenant),self.contacts)
+        for _ in range(4 if self.scale else 1):
+            for tenant in self.tenants:
+                client = await self.enterAsyncContext(httpx.AsyncClient(transport=httpx.ASGITransport(app=self.app),
+                    base_url=self.origin,headers={'Origin':self.origin,'X-Omni-Request':'1','Content-Type':'application/json'}))
+                self.clients.append(client)
+                self.assertEqual(await self.exchange(client,self.owner,'session',tenant),204)
+                await self.read(client)
         await self.db.execute('ANALYZE private.enquiries; ANALYZE private.contacts; ANALYZE private.work')
         self.receipts = set()
         self.snapshots = []
@@ -93,10 +102,16 @@ class Readiness(unittest.IsolatedAsyncioTestCase):
         self.app.app.state.runtime = type('Measured', (), {'acquire':staticmethod(timed)})()
         self.pool = pool
 
-    async def request(self, n):
+    async def request(self, n, sessions=4):
         # Each 50 offers covers all four routes on both tenants at 80:20.
-        i = int(n//10 % 5 == 4)
-        client = self.clients[2*(n%2)+i]
+        if self.scale:
+            # Balanced across paired sessions; every tier covers both tenants.
+            index = (n + n//10) % sessions
+            i = index % 2
+        else:
+            i = int(n//10 % 5 == 4)
+            index = 2*(n%2)+i
+        client = self.clients[index]
         route = {9:'capture', 8:'workspace'}.get(n%10, 'search' if n%2 else 'list')
         token = route_name.set(route)
         start = monotonic()
@@ -113,7 +128,7 @@ class Readiness(unittest.IsolatedAsyncioTestCase):
         if r.status_code == 200 and route == 'workspace':
             view = r.json()
             self.assertTrue(view['view_id'] == client.headers['X-Omni-Context'])
-            self.assertEqual(view['analytics']['contacts'], 100)
+            self.assertEqual(view['analytics']['contacts'], self.contacts)
             # Intake is bounded by transaction time; pipeline is not. A newer
             # capture can already be visible under READ COMMITTED.
             self.snapshots.append((self.tenants[i], datetime.fromisoformat(view['as_of']),
@@ -133,14 +148,14 @@ class Readiness(unittest.IsolatedAsyncioTestCase):
         for peer in peers:
             self.addAsyncCleanup(peer.close)
         pending = await self.db.fetchval("SELECT count(*) FROM private.work WHERE state='pending'")
-        self.assertEqual(pending,1000)
+        self.assertEqual(pending,2*self.seed)
         start = monotonic()
         async with asyncio.timeout(300):
-            results = await asyncio.gather(*(worker.consume(peer,2000,0) for peer in peers))
+            results = await asyncio.gather(*(worker.consume(peer,2*pending,0) for peer in peers))
         duration = monotonic()-start
-        self.assertEqual(sum((Counter(r) for r in results),Counter()),{'done':2000})
+        self.assertEqual(sum((Counter(r) for r in results),Counter()),{'done':2*pending})
         for t in self.tenants:
-            self.assertEqual(await self.db.fetchval('SELECT count(*) FROM private.stage_facts WHERE tenant=$1',t),500)
+            self.assertEqual(await self.db.fetchval('SELECT count(*) FROM private.stage_facts WHERE tenant=$1',t),self.seed)
         ages = await self.db.fetch('''SELECT extract(epoch FROM f.recorded-w.created)::float8
             FROM private.stage_facts f JOIN private.work w USING(tenant,source) WHERE lane='outbox.v1' ''')
         age = percentiles([a[0] for a in ages])
@@ -155,11 +170,11 @@ class Readiness(unittest.IsolatedAsyncioTestCase):
         self.assertTrue({(r['tenant'],r['id']) for r in records} == self.receipts)
         for tenant, as_of, total, intake in self.snapshots:
             newer = sum(r['tenant']==tenant and r['created_at']>as_of for r in records)
-            self.assertGreaterEqual(intake,500)
+            self.assertGreaterEqual(intake,self.seed)
             self.assertLessEqual(0,total-intake)
             self.assertLessEqual(total-intake,newer)
         for tenant, client in zip(self.tenants,self.clients[:2]):
-            expected = 500 + sum(t==tenant for t,_ in self.receipts)
+            expected = self.seed + sum(t==tenant for t,_ in self.receipts)
             view = await self.read(client)
             self.assertEqual(view['pipeline'], {'new':expected})
             self.assertEqual(sum(row['total'] for row in view['intake']),expected)
@@ -191,7 +206,7 @@ class Readiness(unittest.IsolatedAsyncioTestCase):
                                     [entity for _,entity in self.receipts])
         self.assertEqual(len(facts),expected)
         self.assertTrue({tuple(f) for f in facts} == self.receipts)
-        self.assertEqual(await self.db.fetchval('SELECT count(*) FROM private.stage_facts'),1000+expected)
+        self.assertEqual(await self.db.fetchval('SELECT count(*) FROM private.stage_facts'),2*self.seed+expected)
         report(reconciled=len(facts), stale_ack_rejected=True, recovery_s=round(elapsed,3))
 
     def reset_samples(self):
@@ -199,39 +214,71 @@ class Readiness(unittest.IsolatedAsyncioTestCase):
         self.calls.clear()
         self.holds.clear()
 
-    async def test_readiness(self):
-        warm, measured = {'--probe':(0,20),'--pilot':(20,100),'--soak':(120,1200)}[sys.argv[2]]
-        peers = await self.drain()
-        # A separate burst forces checkout contention without changing pool size.
-        burst = await asyncio.gather(*(self.request(n) for n in range(50)))
+    def sample_process(self, offers):
+        # Linux disposable runner: the Python process includes clients and API,
+        # but not the PostgreSQL cluster. No forced collections between windows.
+        fields = Path('/proc/self/status').read_text().splitlines()
+        rss = next(int(line.split()[1]) for line in fields if line.startswith('VmRSS:'))
+        report(offers=offers, rss_kib=rss, peak_kib=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
+               tasks=len(asyncio.all_tasks()), pool=self.pool.get_size(), idle=self.pool.get_idle_size())
         self.assertEqual(self.pool.get_idle_size(),self.pool.get_size())
-        report(burst_status=dict(Counter(code for _,code,_ in burst)),pool_ms=percentiles(self.waits),
-               idle_after_burst=self.pool.get_idle_size(),
-               burst_ms=percentiles([t for _,_,t in burst]))
-        self.assertTrue(all(code==200 for _,code,_ in burst))
-        if warm:
+
+    async def paced(self, warm, measured):
+        # Bound retained Task objects rather than keeping their contexts for
+        # the entire run. Only the small route/status/duration tuples survive.
+        start = monotonic()
+        tasks, rows, lag = [], [], []
+        refreshes = 0
+        for n in range(-warm, measured):
+            if n == 0:
+                self.assertTrue(all(code==200 for _,code,_ in await asyncio.gather(*tasks)))
+                tasks.clear()
+                self.reset_samples()
+                self.sample_process(0)
+            await asyncio.sleep(max(0,start+(n+warm)/2-monotonic()))
+            if n>0 and n%400==0:
+                rows.extend(await asyncio.gather(*tasks))
+                tasks.clear()
+                self.sample_process(n)
+                refreshes += 1
+                for j,client in enumerate(self.clients):
+                    self.assertEqual(await self.exchange(client,self.owner,'session',self.tenants[j%2]),204)
+                    await self.read(client)
+            if n>=0:
+                lag.append(monotonic()-start-(n+warm)/2)
+            tasks.append(asyncio.create_task(self.request(n)))
+        rows.extend(await asyncio.gather(*tasks))
+        self.assertEqual(len(rows),measured)
+        report(elapsed_s=round(monotonic()-start-warm/2,2),refresh_rounds=refreshes,lag_ms=percentiles(lag))
+        self.assertLess(max(lag),0.5)
+        self.sample_process(measured)
+        return rows
+
+    async def burst(self, offers, sessions):
+        self.reset_samples()
+        rows = await asyncio.gather(*(self.request(n,sessions) for n in range(offers)))
+        self.assertEqual(self.pool.get_idle_size(),self.pool.get_size())
+        report(offers=offers,sessions=sessions,burst_status=dict(Counter(code for _,code,_ in rows)),
+               pool_ms=percentiles(self.waits),idle_after_burst=self.pool.get_idle_size(),
+               burst_ms=percentiles([t for _,_,t in rows]))
+        self.assertTrue(all(code==200 for _,code,_ in rows))
+        if self.scale:
             start = monotonic()
-            tasks = []
-            refreshes = 0
-            lag = []
-            for n in range(-warm,measured):
-                if n == 0:
-                    self.assertTrue(all(code==200 for _,code,_ in await asyncio.gather(*tasks)))
-                    tasks.clear()
-                    self.reset_samples()
-                await asyncio.sleep(max(0,start+(n+warm)/2-monotonic()))
-                if n>0 and n%400==0:
-                    await asyncio.gather(*tasks)
-                    refreshes += 1
-                    for j,client in enumerate(self.clients):
-                        self.assertEqual(await self.exchange(client,self.owner,'session',self.tenants[j%2]),204)
-                        await self.read(client)
-                if n>=0:
-                    lag.append(monotonic()-start-(n+warm)/2)
-                tasks.append(asyncio.create_task(self.request(n)))
-            rows = await asyncio.gather(*tasks)
-            report(elapsed_s=round(monotonic()-start-warm/2,2),refresh_rounds=refreshes,lag_ms=percentiles(lag))
-            self.assertLess(max(lag),0.5)
+            async with asyncio.timeout(60):
+                for client in self.clients[:2]:
+                    await self.read(client)
+            report(recheck_ms=round((monotonic()-start)*1000,2))
+        return rows
+
+    async def test_readiness(self):
+        warm, measured = {'--probe':(0,20),'--pilot':(20,100),'--soak':(120,1200),'--scale':(0,20)}[sys.argv[2]]
+        peers = await self.drain()
+        burst = []
+        tiers = [(10,2),(20,4),(50,10)] if self.scale else [(50,4)]
+        for offers, sessions in tiers:
+            burst.extend(await self.burst(offers,sessions))
+        if warm:
+            rows = await self.paced(warm, measured)
         else:
             self.reset_samples()
             rows = [await self.request(n) for n in range(measured)]
@@ -248,7 +295,7 @@ class Readiness(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(self.receipts),expected)
         self.assertEqual(await self.db.fetchval("SELECT count(*) FROM private.work WHERE state='pending'"),expected)
         await self.reconcile()
-        if sys.argv[2] == '--pilot':
+        if sys.argv[2] != '--probe':
             await self.recover(peers, expected)
 
 

@@ -168,3 +168,6 @@ Added Step AK keyboard bypass, navigation focus recovery, editor shortcut protec
 
 ## 2026-12-29 · C56
 Step AL grouped role-scoped workspace reports and retained the live session check. Added mid-read revocation coverage, per-route database measurements and a synthetic interruption drill. No infrastructure changes.
+
+## 2026-12-30 · C57
+Step AM added an isolated scale profile, bounded task retention, process and pool samples, and post-soak worker interruption checks. Recorded results and limits. No application or schema change.

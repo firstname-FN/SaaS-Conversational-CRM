@@ -1,5 +1,7 @@
 # Requirement traceability · initial baseline
 
+**C57 · REQ-OPS-001 / REQ-TEN-001 / REQ-CRM-001 → QA15.** [Author-run drills](../tests/security/README.md#step-am-sustained-and-scale-drills) cover paced traffic, checkout, memory observations and exact recovery under synthetic load. No independent acceptance change.
+
 **C56 · REQ-DASH-001 / REQ-TEN-001 / REQ-CRM-001 / REQ-OPS-001 → QA15.** [Local evidence](../tests/security/README.md#step-al-local-measurements) covers scoped reads, mid-read revocation, capture reconciliation and interrupted worker recovery. No acceptance change.
 
 **C55 · REQ-UI-001 / REQ-PRIV-001 → F13 / V02 / V32.** [QA08 local regression](../tests/security/README.md#step-ak-device-regression) verifies keyboard access, editor preservation, emulated orientation changes and offline focus recovery without private replay. Not independent conformance or installed-device evidence.

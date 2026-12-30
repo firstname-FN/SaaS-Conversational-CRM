@@ -1,5 +1,7 @@
 # Open issues and decisions · not a production bug report
 
+**C57 · QA15 remains open.** [Step AM](PHASE-1.md#step-am-sustained-local-validation) repeated the paced workload successfully. Burst checkout delay, longer memory observation, witnessed restoration and safe reopening remain outstanding. No customer capacity claim.
+
 ## Step AL capacity limits
 
 **QA15 · open · engineering and independent QA.** [Short pilots](PHASE-1.md#step-al-performance-and-recovery) still show high checkout delay under simultaneous offers. Validate sustained load, larger agreed datasets, burst recovery and two-person reopening separately. Do not increase pool size on these results.

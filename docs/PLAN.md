@@ -1,5 +1,7 @@
 # OmniFlow delivery plan
 
+**C57 · [Step AM](PHASE-1.md#step-am-sustained-local-validation).** Three fresh local baseline runs and a separate concurrency ramp inform QA15. Peak, p99 and continuity criteria still require owner and independent review.
+
 **C56 · [Step AL](PHASE-1.md#step-al-performance-and-recovery).** Short local pilots and a worker interruption drill inform QA15. Agree peak mix, burst limits, tail criteria and recovery review before independent acceptance testing. No budget approval implied.
 
 **C55 · [Step AK](PHASE-1.md#step-ak-device-and-keyboard-access).** Local keyboard, safe-area and offline recovery changes. [QA08 evidence](../tests/security/README.md#step-ak-device-regression) covers one engine and emulated devices only. Physical and independent review remains open.
