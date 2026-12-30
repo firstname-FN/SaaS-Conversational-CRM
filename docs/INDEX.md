@@ -115,6 +115,13 @@ DB [supabase/migrations/001_foundation.sql](../supabase/migrations/001_foundatio
 LOAD [tests/security/test_readiness.py](../tests/security/test_readiness.py) | Isolated performance, saturation and backlog measurements | QA · P1 | Capacity review | Workload change | PG LOCALWORK T
 PG [tests/security/run_local.py](../tests/security/run_local.py) | Unix socket test lifecycle | QA · P1 | Local rehearsal | Runner change | DB QA
 QA [tests/security/test_foundation.py](../tests/security/test_foundation.py) | Synthetic identity, role, vault, restore checks | QA · P1 | Handoff | Policy change | T API PG
+AHM [apps/web/public/manifest.webmanifest](../apps/web/public/manifest.webmanifest) | Standalone CRM identity | Web · P1 | Install | Identity change | WEB AHI AHL
+AHI [apps/web/public/icon-192.png](../apps/web/public/icon-192.png) | Workspace icon | Design · P1 | Install | Icon change | AHM
+AHL [apps/web/public/icon-512.png](../apps/web/public/icon-512.png) | Large and maskable icon | Design · P1 | Install | Icon change | AHM
+AHU [apps/web/src/Pwa.tsx](../apps/web/src/Pwa.tsx) | Install prompt, updates and offline lock | Web · P1 | App lifecycle | State change | UI AHS AHT
+AHS [apps/web/src/shell-worker.js](../apps/web/src/shell-worker.js) | Static shell only | Web · P1 | Cache changes | Offline policy | AHU AHB
+AHB [apps/web/vite.config.mjs](../apps/web/vite.config.mjs) | Pin public shell bytes | Build · P1 | Web build | Asset boundary | AHS PACK
+AHT [tests/security/pwa.cjs](../tests/security/pwa.cjs) | Isolated worker regression | QA · P1 | Offline changes | Cache or install | AHU AHS T
 WEB [apps/web/index.html](../apps/web/index.html) | Web entry | Web · P1 | Shell change | Assets | U UI
 UI [apps/web/src/main.tsx](../apps/web/src/main.tsx) | Workspace setup | Web · P1 | Workspace changes | Interaction | U J LOCAL
 CSS [apps/web/src/style.css](../apps/web/src/style.css) | Responsive layout | Design · P1 | UI changes | Theme | UI X

@@ -1,5 +1,56 @@
 # Phase 1 · local foundation handoff
 
+## Step AL performance and recovery
+
+**C56/H56 · local diagnostic, not QA15 acceptance.** The owner workspace read used 12 database method calls. [The API](../services/api/foundation.py) now reads profile, viewer, transaction time and permitted reports in one statement. Restricted fields remain absent. Activity, devices and summary are separate reads; a final live principal check rejects mid-read revocation. This is not a transaction-wide snapshot. No schema, session, pool, timeout, worker, dependency or infrastructure change.
+
+[Matched pilots](../tests/security/README.md#step-al-local-measurements) on separate disposable PostgreSQL 17.12 clusters, same 2-CPU sandbox, no competing test suites. Each tenant started with 100 contacts and 500 enquiries. Four owner sessions, 80:20 tenant mix. After a separate 50-offer burst and 20 warm-ups, all 100 measured requests returned 200 at two offers/s in each run. Nearest-rank local ASGI milliseconds, before → after:
+
+| Route | n per run | p50 | p95 | p99 | Connection held p95 | Calls |
+|---|---:|---:|---:|---:|---:|---:|
+| List | 40 | 21.04 → 20.76 | 29.98 → 29.52 | 35.97 → 32.52 | 23.09 → 22.68 | 4 → 4 |
+| Search | 40 | 19.73 → 19.31 | 25.94 → 28.89 | 34.91 → 31.91 | 19.86 → 21.77 | 4 → 4 |
+| Workspace | 10 | 43.20 → 32.71 | 55.53 → 44.24 | 55.53 → 44.24 | 50.43 → 39.71 | 12 → 6 |
+| Capture | 10 | 20.42 → 20.18 | 28.63 → 30.12 | 28.63 → 30.12 | 22.85 → 25.36 | 4 → 4 |
+
+The call reduction is deterministic for this owner path. Ten samples make p95 the maximum. Search and capture p95 rose; do not generalize the workspace improvement. Paced checkout p95 was 0.90 → 0.93 ms. Both bursts returned 50/50 HTTP 200 and all four connections idle. Burst response p95 was 545.18 → 483.91 ms, checkout p95 513.69 → 436.65 ms. Checkout remains the main burst constraint. Separate percentiles cannot be subtracted. No peak budget or supported tenant count inferred.
+
+- Two workers drained 1,000 initial facts in 5.460 → 4.989 s (age p95 7.781 → 7.235 s). The drain preceded API traffic, so this variation is not a benefit of the API change. Both pilots reconciled 17 later captures after a worker disconnect in 30.03 s each, rejected a stale acknowledgement and left no unfinished work.
+- The separate compatibility drill recovered admission in 0.018 s. Checkpoint age 0.572 s; isolated restore and quarantine 0.543 s. One post-checkpoint capture absent by design. No reopening, off-site recovery, RPO or RTO assurance.
+- Chromium 158, unchanged customer assets, separate synthetic activation fixture with 100 contacts and 500 enquiries. Navigation to dashboard controls: 514 ms first, 277–294 ms on four repeats. Click to ten enquiry cards: 75–91 ms. These are two-frame DOM proxies, not field Web Vitals or a before/after browser comparison.
+
+**Decision:** retain the grouped read. Keep [QA15 open](KNOWN-ISSUES.md#step-al-capacity-limits). No sustained acceptance runs, infrastructure expansion or hosted tests in AL.
+
+## Step AK device and keyboard access
+
+**C55/H55 · local customer workspace · F13 / QA08.** Use Tab then Enter to skip navigation. If the focused rail disappears on rotation, focus moves to the navigation toggle. A dialog opened from the mobile drawer returns there when the original control is hidden. Ctrl+K or Command+K focuses an existing settings search without replacing another dialog. The [workspace shell](../apps/web/src/main.tsx) keeps native dialog behavior and the existing role-filtered destinations.
+
+[Dialog and lock styles](../apps/web/src/style.css) account for short windows and device insets. The [offline lock](../apps/web/src/Pwa.tsx) focuses its heading, announces a connection check and retains the retry button in keyboard order. Re-entry focuses main content after the connection and access checks. No offline actions or new storage. [Chromium checks and limits](../tests/security/README.md#step-ak-device-regression) do not constitute independent accessibility acceptance.
+
+## Step AJ CRM workflow
+
+**C54/H54 · V03 / F03 · local only.** In **Contacts**, select an active record and choose **Add enquiry**. Owners and admins start with the saved code and name, enter a separate interest and review before saving. **Back to contact** reopens the record and reruns the prior directory search at its cursor. This position is in memory for the direct round trip, not saved across reload, sign-out or a workspace change. The existing history action does not prefill a new enquiry.
+
+In **Enquiries**, combine submitted text with priority, UTC creation window and stage. Stage changes retain the current filters and layout; a moved item may no longer match. Counters describe all visible records, not just matches. Retry a failed list read without resubmitting the change. In **Work queue**, expand a row and select **Show stage history** to inspect that specific enquiry without leaving the follow-up editor. Full contact history remains manager-only.
+
+[Local regression](../tests/security/README.md#step-aj-crm-regression) covers the round trip, delayed and failed reads, two distinct enquiries, responsive controls and employee history. No new API, schema, storage, permission, dependency or infrastructure. Production latency, physical-device accessibility and independent acceptance remain unverified.
+
+## Step AI local account access
+
+**C53/H53 · F00 / F13.** In the isolated activation profile, use **Sign in or join** from the CRM or open `/activate`. Owners verify an existing designation, review the plan, accept and finish setup. Employees review a separate invitation. Returning members choose a verified membership or use the existing passkey path. **Workspace details → Sign out and switch workspace** ends the current session before returning to account access. Save workspace settings first. The account page is network-only; hidden, expired or disconnected choices must be verified again.
+
+**Recovery:** confirm revocation using independent issuer proof. The existing local transaction revokes sessions and passkeys across businesses, removes affected invitations and blocks stale proofs. The browser also discards local session, activation and passkey ceremony cookies. Lost all factors? Access remains blocked. Recovery does not transfer ownership or reinstate membership.
+
+[Local checks](../tests/security/README.md#step-ai-account-verification) exercise the [identity journey](TECH-SPEC-2026-2031.md#identity-and-owner-journey) using a test issuer outside the page. The ordinary customer package has neither the account adapter nor this issuer. No hosted registration, real MFA enrollment, notifications, issuer-wide revocation, support override or release assurance.
+
+## Step AH workspace PWA
+
+**C52/H52 · F13 / V32 · Phase 1 local only.** The customer workspace now has an [install manifest](../apps/web/public/manifest.webmanifest), OmniFlow icons and standalone layout. Open the built workspace at `/` in a supported top-level secure browser. Use **Install OmniFlow** in navigation when offered, or **Help & guidance** for browser instructions. Browser eligibility, user choice and OS support determine installation. The operator portal is unchanged.
+
+- **Offline:** after a successful online load and worker activation, reopening `/` without connectivity shows only the public lock screen. **Check connection** retries access verification, not a prior edit. Check the latest record before resubmitting an interrupted action. No private offline drafts, outbox, push or replay. First launch, storage eviction and unsupported browsers may require connectivity.
+- **Updates:** finish pending work, close all workspace tabs and installed windows, then reopen. A failed integrity check rejects the replacement; there is no forced reload. For local rollback discard the disposable browser profile and use the prior verified package. Do not assume a server rollback removes an installed worker.
+- **Evidence:** [PWA regression](../tests/security/README.md#step-ah-pwa-verification) covers real Chromium worker installation, cold offline reload, access denial and update handling with synthetic API responses. A prompt simulation is not native installation. No hosting or release authorization. Physical devices, other engines, accessibility, recovery and independent acceptance remain open.
+
 ## Step AE project audit
 
 **C49/H49 · Phase 1, local only. Not ready for production.**

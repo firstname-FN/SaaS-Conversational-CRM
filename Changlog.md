@@ -153,3 +153,18 @@ Added Step AF agent guidance for resuming work, selecting task context, reviewin
 
 ## 2026-12-29 · C51
 Added Step AG builder guidance on reuse, affected consumers, design consistency, research sources, fresh review, evidence labels and failure recovery. Updated the session handoff. Documentation only.
+
+## 2026-12-29 · C52
+Added Step AH local workspace manifest, icons, standalone presentation, install guidance, verified public shell, offline lock and update notice. Extended the customer build, named inventory, browser regression coverage and handoff. No API, database, permission or operator changes.
+
+## 2026-12-29 · C53
+Added Step AI local account entry, guided owner and employee onboarding, verified workspace selection, sign-out before switching and lost-device recovery controls. Extended isolated tests and handoff. No schema, dependency or hosted identity changes.
+
+## 2026-12-29 · C54
+Added Step AJ returning-contact intake and search return, priority and date filters, inline stage history and read retries. Reduced redundant enquiry list reads. Updated local browser checks and handoff; no API, schema or infrastructure changes.
+
+## 2026-12-29 · C55
+Added Step AK keyboard bypass, navigation focus recovery, editor shortcut protection, safe-area dialog sizing and offline retry feedback. Extended local Chromium device and accessibility checks. No infrastructure or external service changes.
+
+## 2026-12-29 · C56
+Step AL grouped role-scoped workspace reports and retained the live session check. Added mid-read revocation coverage, per-route database measurements and a synthetic interruption drill. No infrastructure changes.

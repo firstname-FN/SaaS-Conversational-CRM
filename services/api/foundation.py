@@ -220,30 +220,44 @@ async def transaction(request, *, logout=False, read_only=False):
         yield db
 
 
+# Evaluate the role and report functions in one statement snapshot. Keep
+# disallowed projections absent from the response, not present as nulls.
+WORKSPACE_SNAPSHOT = """
+    WITH viewer AS MATERIALIZED (
+        SELECT capability, fresh, view_id,
+               capability IN ('workspace_owner','admin','sales_agent') OR crm.has_scope() AS pipeline_access
+        FROM crm.principal()
+    )
+    SELECT name, accent, zone, version, capability, fresh, view_id, now() AS as_of,
+           CASE WHEN capability IN ('workspace_owner','admin') THEN crm.workspace_controls() END AS controls,
+           CASE WHEN pipeline_access AND capability <> 'readonly' THEN crm.intake_report() END AS intake,
+           CASE WHEN pipeline_access AND capability IN ('workspace_owner','admin','supervisor')
+                THEN crm.sales_choices() END AS agents,
+           CASE WHEN pipeline_access AND capability <> 'readonly' THEN crm.analytics() END AS analytics,
+           CASE WHEN pipeline_access THEN
+                (SELECT coalesce(jsonb_object_agg(stage,total), '{}'::jsonb) FROM crm.pipeline())
+           END AS pipeline
+    FROM crm.profile CROSS JOIN viewer
+"""
+
+
 def install_workspace(api):
     @api.get('/api/workspace')
     async def workspace(request: Request):
         async with transaction(request, read_only=True) as db:
-            row = await db.fetchrow('''SELECT name, accent, zone, version, capability, fresh, view_id
-                                       FROM crm.profile CROSS JOIN crm.principal()''')
+            row = await db.fetchrow(WORKSPACE_SNAPSHOT)
             if not row:
                 raise HTTPException(401)
-            events = await db.fetch('SELECT * FROM crm.activity()')
-            result = {**dict(row), 'events': [dict(e) for e in events]}
-            for table in ('devices', 'summary'):
-                result[table] = [dict(r) for r in await db.fetch(f'SELECT * FROM crm.{table}()')]
-            if row['capability'] in ('workspace_owner','admin'):
-                result['controls'] = json.loads(await db.fetchval('SELECT crm.workspace_controls()'))
-            if row['capability'] in ('workspace_owner','admin','sales_agent') or await db.fetchval('SELECT crm.has_scope()'):
-                if row['capability'] != 'readonly':
-                    result['intake'] = json.loads(await db.fetchval('SELECT crm.intake_report()'))
-                    if row['capability'] in ('workspace_owner','admin','supervisor'):
-                        result['agents'] = json.loads(await db.fetchval('SELECT crm.sales_choices()'))
-                    result['analytics'] = json.loads(await db.fetchval('SELECT crm.analytics()'))
-                result['pipeline'] = {r['stage']:r['total'] for r in await db.fetch('SELECT * FROM crm.pipeline()')}
+            result = dict(row)
+            for key in ('controls','intake','agents','analytics','pipeline'):
+                value = result.pop(key)
+                if value is not None:
+                    result[key] = json.loads(value)
+            for key, table in (('events','activity'), ('devices','devices'), ('summary','summary')):
+                result[key] = [dict(r) for r in await db.fetch(f'SELECT * FROM crm.{table}()')]
             if getattr(api.state, 'local_policy', None):
                 api.state.local_policy.project(request, result)
-            result['as_of'] = await db.fetchval('SELECT now()')
+            # A separate live check must still catch revocation during the reads.
             if not await db.fetchval('SELECT EXISTS(SELECT FROM crm.principal())'):
                 raise HTTPException(401)
             return result
@@ -384,6 +398,8 @@ def create(trust: Trust | managed.ManagedTrust | None = None, static: Path | Non
 
     @api.get('/api/status')
     async def status():
+        if getattr(api.state, 'local_policy', None):
+            return {'identity': 'configured', 'activation': True}
         return {'identity': 'configured' if trust else 'unavailable'}
 
     if trust:

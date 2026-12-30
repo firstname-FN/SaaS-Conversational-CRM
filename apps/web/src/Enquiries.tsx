@@ -1,6 +1,6 @@
 import { useRef, useEffect, useEffectEvent, useState } from "react";
 import { Plus, Search, ArrowRight, RefreshCw, List, Columns3, CalendarDays } from "lucide-react";
-import { DealPanel } from "./Product";
+import { DealPanel, type DirectoryPosition } from "./Product";
 import { post, type Access } from "./Access";
 
 const layouts = [
@@ -26,13 +26,21 @@ type Item = {
 };
 type Page = { entries: Item[]; next: string | null };
 export type QueueFilter = {
+  directory?: DirectoryPosition;
+  newFor?: string;
   reference?: string;
   days?: number;
   priority?: string;
   phase?: string;
   deal?: string;
 };
-type Props = { filter: QueueFilter; workspace: Access; refresh: () => Promise<void>; zone: string };
+type Props = {
+  backToContact: () => void;
+  filter: QueueFilter;
+  workspace: Access;
+  refresh: () => Promise<void>;
+  zone: string;
+};
 const initial = {
   reference: "",
   label: "",
@@ -50,7 +58,7 @@ const firstPage = {
   history: [] as string[],
 };
 
-export function Enquiries({ workspace, refresh, zone, filter }: Props) {
+export function Enquiries({ workspace, refresh, zone, filter, backToContact }: Props) {
   const [layout, setLayout] = useState<(typeof layouts)[number][0]>("List");
   const [deal, setDeal] = useState<Item | null>(null);
   const dealTrigger = useRef<HTMLButtonElement>(null);
@@ -58,10 +66,15 @@ export function Enquiries({ workspace, refresh, zone, filter }: Props) {
   const masked = workspace.capability === "readonly";
   const team = masked || workspace.capability === "supervisor";
   const manager = ["admin", "workspace_owner"].includes(workspace.capability);
-  const [draft, setDraft] = useState(initial);
+  const [draft, setDraft] = useState(() => manager && filter.newFor && filter.reference
+    ? { ...initial, reference: filter.reference, label: filter.newFor }
+    : initial);
   const [operation, setOperation] = useState("");
   const [search, setSearch] = useState("");
-  const [query, setQuery] = useState({ ...firstPage, ...filter });
+  const [query, setQuery] = useState(() => {
+    const { directory, newFor, ...selection } = filter;
+    return { ...firstPage, ...selection };
+  });
   const [page, setPage] = useState<Page | null>(null);
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -70,6 +83,8 @@ export function Enquiries({ workspace, refresh, zone, filter }: Props) {
   const [uncertain, setUncertain] = useState(false);
   const checkAccess = useEffectEvent(() => void refresh());
   useEffect(() => {
+    // Wait for the workspace readback instead of fetching once per state change.
+    if (busy) return;
     let current = true;
     // Never carry a stage confirmation over to a different snapshot.
     setConfirm(null);
@@ -104,7 +119,7 @@ export function Enquiries({ workspace, refresh, zone, filter }: Props) {
     return () => {
       current = false;
     };
-  }, [query, workspace.view_id, workspace.as_of]);
+  }, [query, workspace.view_id, workspace.as_of, busy]);
   function changeQuery(next: typeof query) {
     setPage(null);
     setDeal(null);
@@ -138,9 +153,11 @@ export function Enquiries({ workspace, refresh, zone, filter }: Props) {
         );
         reset();
         setMessage("Enquiry recorded.");
+        setSearch("");
+        const sameContact = draft.reference.trim().toUpperCase() === query.reference;
+        changeQuery({ ...firstPage, reference: sameContact ? query.reference : "" });
       }
-      setSearch("");
-      changeQuery({ ...firstPage });
+      setPage(null);
     } catch (error) {
       const code = error instanceof Error ? error.message : "";
       if (code === "422") setMessage("Check the contact code, name, interest and optional sales agent ID.");
@@ -164,6 +181,7 @@ export function Enquiries({ workspace, refresh, zone, filter }: Props) {
       setBusy(false);
     }
   }
+  const filtered = !!(query.phase || query.deal || query.term || query.priority || query.reference || query.days);
   const next = page?.next;
   const disabled = busy || !workspace.fresh || grace;
   function card(row: Item) {
@@ -240,6 +258,15 @@ export function Enquiries({ workspace, refresh, zone, filter }: Props) {
             <RefreshCw />
           </button>
         </div>
+        {manager && filter.directory && (
+          <button
+            className="link"
+            disabled={busy || !!operation || !!confirm || !!deal}
+            onClick={backToContact}
+          >
+            Back to contact · {filter.directory.reference}
+          </button>
+        )}
         <div className="switcher layouts" role="group" aria-label="Pipeline view">
           {layouts.map(([view, Icon]) => (
             <button key={view} aria-pressed={layout === view} onClick={() => setLayout(view)}>
@@ -267,7 +294,7 @@ export function Enquiries({ workspace, refresh, zone, filter }: Props) {
             {query.priority || "All"} priorities
           </p>
         )}
-        {(query.days > 0 || query.reference) && (
+        {filtered && (
           <small>Stage counters show all visible records. The list below uses your filters.</small>
         )}
         <div className="stages">
@@ -328,7 +355,37 @@ export function Enquiries({ workspace, refresh, zone, filter }: Props) {
             </button>
           </form>
         )}
-        {(query.phase || query.deal || query.term || query.reference || query.days > 0) && (
+        {!masked && (
+          <div className="pipeline-filters">
+            <label>
+              Filter priority
+              <select
+                value={query.priority}
+                disabled={busy}
+                onChange={(e) => changeQuery({ ...query, priority: e.target.value, history: [] })}
+              >
+                <option value="">All priorities</option>
+                <option value="high">High priority</option>
+                <option value="normal">Normal priority</option>
+              </select>
+            </label>
+            <label>
+              Created (UTC)
+              <select
+                value={query.days}
+                disabled={busy}
+                onChange={(e) => changeQuery({ ...query, days: Number(e.target.value), history: [] })}
+              >
+                <option value={0}>Any time</option>
+                <option value={1}>Today</option>
+                <option value={7}>Last 7 days</option>
+                <option value={30}>Last 30 days</option>
+              </select>
+            </label>
+          </div>
+        )}
+        {query.term && <small className="applied-term">Results for “{query.term}”</small>}
+        {filtered && (
           <button
             className="link"
             disabled={busy}
@@ -347,10 +404,15 @@ export function Enquiries({ workspace, refresh, zone, filter }: Props) {
               ? "Loading enquiries…"
               : page.entries.length
                 ? `Page ${query.history.length + 1} · ${page.entries.length} shown`
-                : query.phase || query.deal || query.term
+                : filtered
                   ? "No matching enquiries."
                   : "No enquiries on this page."}
         </p>
+        {failed && (
+          <button className="secondary" disabled={busy} onClick={() => changeQuery({ ...query })}>
+            Retry list
+          </button>
+        )}
         {page &&
           page.entries.length > 0 &&
           (layout === "Kanban" ? (
@@ -484,6 +546,7 @@ export function Enquiries({ workspace, refresh, zone, filter }: Props) {
                   <label>
                     Interest
                     <input
+                      autoFocus={!!filter.newFor && draft.interest === ""}
                       required
                       maxLength={160}
                       value={draft.interest}

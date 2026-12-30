@@ -1,5 +1,15 @@
 # Feature registry · scope, not a shipping list
 
+**C56 · F01 / F03.** [Grouped workspace reports](PHASE-1.md#step-al-performance-and-recovery) preserve scoped projections and live revocation checks. No new capabilities or customer limits.
+
+**C55 · F13 / V02 / V32.** [Device and keyboard access](PHASE-1.md#step-ak-device-and-keyboard-access) adds a navigation bypass, dialog and rotation focus recovery, inset-aware sizing and offline retry feedback. No change to workspace rights or the offline cache.
+
+**C54 · F03 / V03.** [CRM workflow](PHASE-1.md#step-aj-crm-workflow) adds returning-contact intake, search return, combined pipeline filters and per-enquiry stage history in the follow-up queue. Existing role and plan limits apply.
+
+**C53 · F00 / F13.** [Account access](PHASE-1.md#step-ai-local-account-access) connects local owner setup, team entry, passkeys, switching and lost-device recovery. The disposable identity fixture is not a registration service.
+
+**C52 · F13 / V32.** [Workspace PWA](PHASE-1.md#step-ah-workspace-pwa) covers local standalone launch configuration, installation guidance, locked offline state and reconnect. Not private offline editing or alert delivery.
+
 **C45 · [AA](PHASE-1.md#step-aa-business-dashboard-and-employee-workspace):** F00/F01/F03/F09/F11/F13 local dashboard and role restrictions, task history, typed templates, workspace navigation and usage on an activated account. No channel, payment execution or offline private data.
 
 **C44 · [Step Z](PHASE-1.md#step-z-local-workspace-provisioning):** F00/F03/F09/F11/F12/F13 connect a mapped local contract to one workspace with separate owner and employee entry. V05/V24/V26 and CRM controls remain local. No new customer channel or live provisioning authority.

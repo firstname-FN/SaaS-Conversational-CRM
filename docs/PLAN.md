@@ -1,5 +1,15 @@
 # OmniFlow delivery plan
 
+**C56 · [Step AL](PHASE-1.md#step-al-performance-and-recovery).** Short local pilots and a worker interruption drill inform QA15. Agree peak mix, burst limits, tail criteria and recovery review before independent acceptance testing. No budget approval implied.
+
+**C55 · [Step AK](PHASE-1.md#step-ak-device-and-keyboard-access).** Local keyboard, safe-area and offline recovery changes. [QA08 evidence](../tests/security/README.md#step-ak-device-regression) covers one engine and emulated devices only. Physical and independent review remains open.
+
+**C54 · [Step AJ](PHASE-1.md#step-aj-crm-workflow).** Local returning-contact, pipeline and follow-up improvements. The [read count comparison](../tests/security/README.md#step-aj-crm-regression) is not a capacity or latency result. QA08 and QA15 remain open.
+
+**C53 · [Step AI](PHASE-1.md#step-ai-local-account-access).** Local onboarding, membership selection, sign-out before switching and recovery rehearsal. Independent identity and device review remains open. No hosted identity authority.
+
+**C52 · [Step AH](PHASE-1.md#step-ah-workspace-pwa).** F13 now includes local install metadata, public-only offline launch and deferred updates. Review the [physical-device checks](../tests/security/README.md#step-ah-pwa-verification) before accepting installability. Earlier gaps below are historical. Phase 2 remains locked.
+
 **C49 · [Step AE audit](PHASE-1.md#step-ae-project-audit).** Step 2 below: AD-01 corrected and retested locally. Confirm scope and evidence custody with the owner before independent review. Do not expand features or treat this result as approval of the operating budgets.
 
 ## Step AD closure plan

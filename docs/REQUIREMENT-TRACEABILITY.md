@@ -1,5 +1,15 @@
 # Requirement traceability · initial baseline
 
+**C56 · REQ-DASH-001 / REQ-TEN-001 / REQ-CRM-001 / REQ-OPS-001 → QA15.** [Local evidence](../tests/security/README.md#step-al-local-measurements) covers scoped reads, mid-read revocation, capture reconciliation and interrupted worker recovery. No acceptance change.
+
+**C55 · REQ-UI-001 / REQ-PRIV-001 → F13 / V02 / V32.** [QA08 local regression](../tests/security/README.md#step-ak-device-regression) verifies keyboard access, editor preservation, emulated orientation changes and offline focus recovery without private replay. Not independent conformance or installed-device evidence.
+
+**C54 · REQ-CRM-001 / REQ-UI-001 / REQ-TEN-001 → F03 / V03.** [Local browser and database checks](../tests/security/README.md#step-aj-crm-regression) cover separate enquiries for one contact, search return on page two, exact enquiry history and retry without a repeated write. Not large-directory, independent accessibility or release evidence.
+
+**C53 · REQ-AUTH-001 / REQ-TEN-001 / REQ-PRIV-001 / REQ-UI-001 → F00 / F13.** [Account verification](../tests/security/README.md#step-ai-account-verification) extends Y01–04 with local membership filtering, switch and recovery tests. Issuer simulated; API, database and Chromium exercised locally. No independent acceptance.
+
+**C52 · REQ-UI-001 / REQ-AUTH-001 / REQ-PRIV-001 / REQ-OPS-001 → F13 / V32.** [Local PWA evidence](../tests/security/README.md#step-ah-pwa-verification): public asset scope, disconnected launch, fresh access check and update isolation. Browser prompt simulated, native install and independent QA pending.
+
 ## Evidence labels
 
 Use these qualifiers alongside existing requirement IDs and dispositions. They describe separate facts, not automatic promotions. Record only the scope demonstrated, with a revision and evidence reference. No status changes are implied by this guide.

@@ -13,7 +13,8 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 API = ('foundation.py', 'managed.py', 'identity.py', 'access.py', 'vault.py', 'product.py', 'requirements.lock')
-WEB = ('index.html', 'package.json', 'package-lock.json', 'tsconfig.json',
+SHELL = ('manifest.webmanifest', 'icon-192.png', 'icon-512.png')
+WEB = ('vite.config.mjs', 'src/shell-worker.js', 'src/Pwa.tsx', 'index.html', 'package.json', 'package-lock.json', 'tsconfig.json',
        'src/main.tsx', 'src/Access.tsx', 'src/Enquiries.tsx', 'src/Product.tsx', 'src/Console.tsx', 'src/style.css', 'src/Desk.tsx', 'src/desk.css')
 
 
@@ -24,6 +25,10 @@ def build_web(work, *, operator=False):
     for name in files:
         source = 'ops/v25' if operator and (name.startswith('src/') or name=='index.html') else 'apps/web'
         shutil.copyfile(ROOT/source/name, work/name)
+    if not operator:
+        (work/'public').mkdir()
+        for name in SHELL:
+            shutil.copyfile(ROOT/'apps/web/public'/name, work/'public'/name)
     # Do not pass ambient Vite variables, registry tokens or server settings to the build.
     env = {'PATH': os.environ['PATH'], 'HOME': str(work), 'NODE_ENV': 'production',
            'npm_config_cache': os.environ.get('npm_config_cache', str(Path.home()/'.npm')),
@@ -31,6 +36,7 @@ def build_web(work, *, operator=False):
     subprocess.run(['npm', 'ci', '--include=dev', '--offline', '--ignore-scripts', '--no-audit', '--no-fund'],
                    cwd=work, env=env, check=True)
     subprocess.run(['npm', 'run', 'build'], cwd=work, env=env, check=True)
+    extras = set() if operator else {*SHELL, 'sw.js'}
     public = {}
     for path in (work/'dist').rglob('*'):
         if path.is_symlink():
@@ -38,10 +44,11 @@ def build_web(work, *, operator=False):
         if not path.is_file():
             continue
         name = path.relative_to(work/'dist').as_posix()
-        if name != 'index.html' and not re.fullmatch(r'assets/index-[\w-]+\.(css|js)', name):
+        if name not in extras and name != 'index.html' and not re.fullmatch(r'assets/index-[\w-]+\.(css|js)', name):
             raise ValueError('Unexpected public artifact')
         public['web/'+name] = path.read_bytes()
-    if sorted(Path(name).suffix for name in public) != ['.css', '.html', '.js']:
+    extra_paths = {'web/'+name for name in extras}
+    if not extra_paths <= public.keys() or sorted(Path(name).suffix for name in public.keys() - extra_paths) != ['.css', '.html', '.js']:
         raise ValueError('Incomplete public assets')
     return public
 

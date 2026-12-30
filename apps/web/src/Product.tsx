@@ -2,7 +2,8 @@ import { useRef, useEffect, useState, useEffectEvent } from "react";
 import { ArrowRight, ChevronLeft, Plus, Search, ShieldCheck, X } from "lucide-react";
 import { post, sendJson, type Access } from "./Access";
 
-type Props = { onHistory?: (reference: string) => void; workspace: Access; refresh: () => Promise<void> };
+export type DirectoryPosition = { term: string; history: string[]; reference: string };
+type Props = { onHistory?: (reference: string, name?: string) => void; workspace: Access; refresh: () => Promise<void> };
 type Control = NonNullable<Access["controls"]>;
 type Summary = {
   reference: string;
@@ -74,6 +75,7 @@ export function useRequest({ workspace, refresh }: Props) {
   }
   return {
     run,
+    busy,
     blocked: contactBlocked || grace,
     contactBlocked,
     feedback: (
@@ -89,7 +91,8 @@ export function useRequest({ workspace, refresh }: Props) {
   };
 }
 export function useRecord<T>(path: string, body: object, props: Props) {
-  const [data, setData] = useState<T | null>(null);
+  const [result, setResult] = useState<{ query: string; data: T } | null>(null);
+  const [attempt, retry] = useState(0);
   const [failed, setFailed] = useState(false);
   const query = JSON.stringify(body);
   const recheck = useEffectEvent(() => void props.refresh());
@@ -97,29 +100,55 @@ export function useRecord<T>(path: string, body: object, props: Props) {
   useEffect(() => {
     let current = true;
     setFailed(false);
+    setResult((prev) => prev?.query === query ? prev : null);
     post(path, JSON.parse(query), view_id)
       .then((r) => r.json())
       .then((r) => {
-        if (current) setData(r);
+        if (current) setResult({ query, data: r });
       })
       .catch((err) => {
         if (!current) return;
-        setData(null);
+        setResult(null);
         setFailed(true);
         if (err.message === "401") recheck();
       });
     return () => {
       current = false;
     };
-  }, [path, query, view_id, as_of]);
+  }, [path, query, view_id, as_of, attempt]);
   return {
-    data,
+    // A slow search must not leave the previous page actionable under a new query.
+    data: result?.query === query ? result.data : null,
     loading: failed ? (
-      <p role="alert">Record unavailable. Refresh or check access.</p>
+      <div role="alert">
+        <p>Record unavailable. Refresh or check access.</p>
+        <button className="secondary" onClick={() => retry(attempt + 1)}>Retry loading</button>
+      </div>
     ) : (
       <p role="status">Loading…</p>
     ),
   };
+}
+
+function StageHistory({ history, zone }: { history: Opportunity["history"]; zone: string }) {
+  return (
+    <>
+      <h3>Stage history</h3>
+      <ol>
+        {history.map((entry) => (
+          <li key={entry.action}>
+            <strong>{entry.action.replace(".", " · ")}</strong>
+            <small>{date(entry.at, zone)}</small>
+          </li>
+        ))}
+      </ol>
+    </>
+  );
+}
+
+export function EnquiryHistory(props: Props & { id: string }) {
+  const { data, loading } = useRecord<Opportunity>("deals/detail", { id: props.id }, props);
+  return data ? <StageHistory history={data.history} zone={props.workspace.zone} /> : loading;
 }
 
 export function DealPanel(props: Props & { id: string; label: string; close: () => void }) {
@@ -154,15 +183,7 @@ export function DealPanel(props: Props & { id: string; label: string; close: () 
               <p>Estimated deal value, not a payment.</p>
             </div>
           )}
-          <h3>Stage history</h3>
-          <ol>
-            {d.history.map((entry) => (
-              <li key={entry.action}>
-                <strong>{entry.action.replace(".", " · ")}</strong>
-                <small>{date(entry.at, props.workspace.zone)}</small>
-              </li>
-            ))}
-          </ol>
+          <StageHistory history={d.history} zone={props.workspace.zone} />
           {review ? (
             <div className="decision">
               <h3>Confirm {review.action}?</h3>
@@ -282,8 +303,10 @@ function EditContact({ record, props }: { record: Detail; props: Props }) {
   const [fields, setFields] = useState(Object.entries(record.fields));
   const [evidence, setEvidence] = useState("");
   const [review, setReview] = useState("");
-  const { run, blocked, contactBlocked, feedback } = useRequest(props);
+  const { run, busy, blocked, contactBlocked, feedback } = useRequest(props);
   const identity = { reference: record.reference, revision: record.revision };
+  const editing = !!review || !!evidence || name !== record.label ||
+    JSON.stringify(fields) !== JSON.stringify(Object.entries(record.fields));
   const valid = new Set(fields.map(([k]) => k.toLowerCase())).size === fields.length;
   return (
     <>
@@ -295,10 +318,20 @@ function EditContact({ record, props }: { record: Detail; props: Props }) {
       <p>
         {record.enquiries} enquiries · {record.lifecycle} · Version {record.revision}
       </p>
-      {record.lifecycle === "active" && record.enquiries > 0 && props.onHistory && (
-        <button className="link" onClick={() => props.onHistory?.(record.reference)}>
-          View enquiry history <ArrowRight />
-        </button>
+      {record.lifecycle === "active" && props.onHistory && (
+        <div className="contact-actions">
+          <button className="secondary" disabled={blocked || editing}
+            onClick={() => props.onHistory?.(record.reference, record.label)}>
+            <Plus /> Add enquiry
+          </button>
+          {record.enquiries > 0 && (
+            <button className="link" disabled={editing || busy}
+              onClick={() => props.onHistory?.(record.reference)}>
+              View enquiry history <ArrowRight />
+            </button>
+          )}
+          {editing && <small>Save or undo your edits before leaving this contact.</small>}
+        </div>
       )}
       {record.lifecycle === "active" && (
         <form
@@ -460,13 +493,16 @@ function ContactDetail(props: Props & { reference: string; close: () => void }) 
     </section>
   );
 }
-export function Contacts(props: Props) {
+export function Contacts(props: Props & {
+  position: DirectoryPosition | undefined;
+  openPipeline: (position: DirectoryPosition, name?: string) => void;
+}) {
   const selected = useRef<HTMLButtonElement>(null);
   const search = useRef<HTMLInputElement>(null);
-  const [term, setTerm] = useState(""),
-    [draft, setDraft] = useState(""),
-    [history, setHistory] = useState<string[]>([]),
-    [reference, setReference] = useState("");
+  const [term, setTerm] = useState(props.position?.term ?? ""),
+    [draft, setDraft] = useState(term),
+    [history, setHistory] = useState<string[]>(props.position?.history ?? []),
+    [reference, setReference] = useState(props.position?.reference ?? "");
   const { data, loading } = useRecord<{ entries: Summary[]; next: string | null }>(
     "contacts/page",
     { term, after: history.at(-1) },
@@ -482,7 +518,7 @@ export function Contacts(props: Props) {
           onSubmit={(e) => {
             e.preventDefault();
             setHistory([]);
-            setTerm(draft);
+            setTerm(draft.trim());
           }}
         >
           <input
@@ -498,10 +534,24 @@ export function Contacts(props: Props) {
             <Search />
           </button>
         </form>
+        {term && (
+          <div className="line">
+            <small>Results for “{term}”</small>
+            <button className="link" onClick={() => {
+              setHistory([]);
+              setTerm("");
+              setDraft("");
+              search.current?.focus();
+            }}>Clear search</button>
+          </div>
+        )}
         {!data ? (
           loading
         ) : (
           <>
+            <p role="status">{data.entries.length
+              ? `Page ${history.length + 1} · ${data.entries.length} shown`
+              : term ? "No matching contacts. Try another name or code." : "No contacts found."}</p>
             {data.entries.map((row) => (
               <button
                 className="result"
@@ -519,7 +569,6 @@ export function Contacts(props: Props) {
                 <ArrowRight />
               </button>
             ))}
-            {!data.entries.length && <p>No contacts found.</p>}
             <div className="line">
               {history.length > 0 && (
                 <button className="secondary" onClick={() => setHistory(history.slice(0, -1))}>
@@ -540,6 +589,7 @@ export function Contacts(props: Props) {
           {...props}
           key={reference}
           reference={reference}
+          onHistory={(code, name) => props.openPipeline({ term, history, reference: code }, name)}
           close={() => {
             (selected.current ?? search.current)?.focus();
             setReference("");

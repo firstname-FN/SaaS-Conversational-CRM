@@ -25,7 +25,7 @@ strong {
   font-size: 21px;
 }
 strong span {
-  color: #5143cd;
+  color: #105fc9;
 }
 small {
   font-size: 13px;
@@ -48,17 +48,17 @@ section {
 }
 aside {
   color: white;
-  background: #202858;
+  background: #112e56;
 }
 aside p {
   font-size: 14px;
-  color: #dce1ff;
+  color: #dbeafe;
 }
 aside .tag {
   letter-spacing: 1.7px;
   font-weight: 700;
   font-size: 12px;
-  color: #c7c7ff;
+  color: #bfdeff;
 }
 h1,
 h2 {
@@ -79,7 +79,7 @@ ol {
 li {
   counter-increment: step;
   margin: 12px 0;
-  color: #dce1ff;
+  color: #dbeafe;
 }
 li:before {
   content: attr(value);
@@ -97,7 +97,7 @@ li[aria-current] {
 }
 li[aria-current]:before {
   background: white;
-  color: #202858;
+  color: #112e56;
 }
 section p {
   color: #4a5874;
@@ -136,15 +136,16 @@ select {
   background: white;
   border-radius: 10px;
   cursor: pointer;
-  min-height: 46px;
+  min-height: 48px;
   margin-top: 6px;
 }
 button {
+  overflow-wrap: anywhere;
   font-size: 15px;
   font-weight: 600;
 }
 button:first-child {
-  background: #5143cd;
+  background: #105fc9;
   color: white;
   border-color: transparent;
 }
@@ -173,7 +174,6 @@ button:hover {
   aside ol {
     margin: 12px 0 0;
   }
-  aside p:last-child,
   li:not([aria-current]) {
     display: none;
   }

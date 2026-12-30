@@ -1,5 +1,13 @@
 # Open issues and decisions · not a production bug report
 
+## Step AL capacity limits
+
+**QA15 · open · engineering and independent QA.** [Short pilots](PHASE-1.md#step-al-performance-and-recovery) still show high checkout delay under simultaneous offers. Validate sustained load, larger agreed datasets, burst recovery and two-person reopening separately. Do not increase pool size on these results.
+
+## Step AK QA08 returns
+
+**AK-01–03 · corrected locally · independent verification pending · REQ-UI-001 · UI engineering → accessibility QA.** The C54 Chromium build lost focus on mobile Help dismissal and rail collapse during rotation (AK-01), allowed the search shortcut to replace a dialog (AK-02), and placed a dialog inside simulated unsafe margins (AK-03). At 390 × 420 with 47 px top and 34 px bottom insets, measured margins changed from 18/18 to 59/46 px. Repeat [C55 checks](../tests/security/README.md#step-ak-device-regression) on physical devices before closure. No change to the release gate.
+
 ## Step AD QA08 return
 
 **AD-01 · CORRECTED LOCALLY · independent verification pending · REQ-UI-001 / REQ-DASH-001 · V01 · UI engineering → independent accessibility QA.** [C47 display measurement](../tests/security/README.md#ad-01-measurement-record) found 13 of 17 dashboard controls shorter than 48 CSS px at each sampled width. Review [dashboard rules](../apps/web/src/desk.css) and effective hit areas. Require at least 48 × 48 CSS px throughout, no reflow or focus regression and independent physical verification. [Step AE regression](../tests/security/README.md#step-ae-dashboard-regression) passed locally after removing undersized control overrides and enlarging the clickable checkbox labels. Not a new security condition or a finding about WCAG conformance. [Closure order](PLAN.md#step-ad-closure-plan).

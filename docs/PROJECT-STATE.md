@@ -2,6 +2,16 @@
 
 ## Session handoff
 
+**2026-12-29 · C56/H56 · Step AL · workspace clock.** Owner approved [local optimization, controlled synthetic load and regression](PHASE-1.md#step-al-performance-and-recovery) only. Owner workspace calls halved; pilot recovery reconciled all captures. No external activation, infrastructure or production data. Next decision: agree workload and budgets before independently witnessed sustained tests. QA08 and QA15 open; Step O NO-GO, GATE-19 pending, GATE-20 unauthorized, Phase 2 locked.
+
+**2026-12-29 · C55/H55 · Step AK · workspace clock.** Owner approved [local device and keyboard work](PHASE-1.md#step-ak-device-and-keyboard-access) and regression only. [AK-01–03](KNOWN-ISSUES.md#step-ak-qa08-returns) locally corrected; [QA08](../tests/security/README.md#step-ak-device-regression) and QA15 open. Next decision: assign independent device checks or authorize bounded performance and recovery work. No external activation or infrastructure change. GATE-19 pending, GATE-20 unauthorized, Phase 2 locked.
+
+**2026-12-29 · C54/H54 · Step AJ · workspace clock.** Owner approved [local CRM usability](PHASE-1.md#step-aj-crm-workflow) and [regression](../tests/security/README.md#step-aj-crm-regression) only. No external activation, infrastructure, API or permission changes. Next decision: independent review or authorize a bounded device, browser and accessibility pass. QA08 and QA15 remain open. Phase 1 local only; GATE-19 pending, GATE-20 unauthorized, Phase 2 locked.
+
+**2026-12-29 · C53/H53 · Step AI · workspace clock.** Owner authorized [local account access](PHASE-1.md#step-ai-local-account-access) and [regression](../tests/security/README.md#step-ai-account-verification) only. AD-40 preserves the isolated test issuer. No hosted services or schema changes. Next decision: assign independent review or authorize the next local CRM usability task. QA08, QA15 and independent acceptance remain open. GATE-19 pending, GATE-20 unauthorized, Phase 2 locked.
+
+**2026-12-29 · C52/H52 · Step AH.** Owner authorized local PWA implementation and regression only. [Customer shell and install guidance](PHASE-1.md#step-ah-workspace-pwa), build and [test coverage](../tests/security/README.md#step-ah-pwa-verification) added. Seven named inputs registered under [AD-39](ARCHITECTURE-DECISIONS.md); no operator, API or database changes. Next: owner to assign independent physical installation and accessibility checks. QA08 and QA15 remain open; GATE-19 pending, GATE-20 unauthorized, Phase 2 locked.
+
 **2026-12-29 · C51/H51 · Step AG · documentation only.** Owner approved builder guidance, not CRM changes. T02 / REQ-HIST-001. [Root rules](../AGENTS.md#engineering-and-design-quality) and [startup](../agents/00-START-HERE.md#choose-the-requested-outcome) route to [risk-based review](../agents/workflows/PLAYBOOK.md#review-depth), [evidence labels](REQUIREMENT-TRACEABILITY.md#evidence-labels) and [failure checks](../tests/security/README.md#failure-and-recovery-checks). Earlier checkpoints remain historical.
 
 **Next:** owner to assign independent reviewers or authorize a bounded roadmap task. [C49 product evidence](PHASE-1.md#step-ae-project-audit) was not rerun for AG. QA08 and QA15 remain open. Phase 1 local only; GATE-19 pending, GATE-20 unauthorized, Phase 2 locked.

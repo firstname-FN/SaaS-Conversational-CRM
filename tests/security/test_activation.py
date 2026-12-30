@@ -37,6 +37,13 @@ async def install():
         await db.close()
 
 
+async def memberships(db, subject):
+    rows = await db.fetch("""SELECT tenant,generation,epoch,policy->>'business',capability
+        FROM private.members JOIN private.binding USING(tenant)
+        WHERE subject=$1 AND active ORDER BY tenant LIMIT 21""", subject)
+    return [activation.Membership(*row) for row in rows]
+
+
 class ActivationTests(unittest.IsolatedAsyncioTestCase):
     activation_profile = True
     proof = portal.PortalTests.proof
@@ -57,7 +64,15 @@ class ActivationTests(unittest.IsolatedAsyncioTestCase):
         self.signer = Ed25519PrivateKey.generate()
         self.origin = 'https://workspace.test'
         trust = foundation.Trust(self.origin,'local-test',self.signer.public_key(),Path(sys.argv[1]))
-        self.site = activation.create(trust,Path(sys.argv[3]) if len(sys.argv)==4 else None)
+        # Fixture-side directory only; no new database grant for application roles.
+        async def resolve(subject, nonce, verified):
+            if not await self.db.fetchval("""INSERT INTO private.claim_nonce
+                    SELECT $1::uuid WHERE NOT EXISTS (SELECT FROM private.recovered
+                    WHERE subject=$2 AND cutoff >= $3) ON CONFLICT DO NOTHING RETURNING true""",
+                    nonce, subject, verified):
+                return None
+            return await memberships(self.db, subject)
+        self.site = activation.create(trust,Path(sys.argv[3]) if len(sys.argv)==4 else None, directory=resolve)
         await self.enterAsyncContext(self.site.app.router.lifespan_context(self.site.app))
         self.client, self.other = [await self.enterAsyncContext(httpx.AsyncClient(
             transport=httpx.ASGITransport(app=self.site),base_url=self.origin,
@@ -150,6 +165,41 @@ class ActivationTests(unittest.IsolatedAsyncioTestCase):
         await self.locked(self.other)
         self.assertEqual((await self.client.post('/api/session',json={},headers=old)).status_code,409)
         self.assertEqual(await self.db.fetchval('SELECT count(*) FROM private.sessions WHERE subject=$1 AND NOT revoked',self.person),0)
+
+    async def test_choices(self):
+        await self.activate()
+        await self.second_business()
+        self.assertEqual((await self.act('workspaces',claims={'sub':str(uuid4())}))['choices'], [])
+        await self.act('workspaces',422,tenant=str(self.tb))
+        await self.act('workspaces',401,claims={'amr':['mfa']})
+        nonce = str(uuid4())
+        choices = (await self.act('workspaces',claims={'jti':nonce}))['choices']
+        await self.act('workspaces',401,claims={'jti':nonce})
+        self.assertCountEqual([c['business'] for c in choices], ['Maple Studio','Indigo Labs'])
+        for c in choices:
+            self.assertEqual(set(c), {'business','choice','role'})
+        selected = next(c['choice'] for c in choices if c['business']=='Maple Studio')
+        proof = await self.auth('session',selection=selected)
+        r = await self.client.post('/api/session',headers=proof,json={'choice':'0'*64})
+        self.assertEqual(r.status_code,401)
+        await self.db.execute('UPDATE private.tenants SET suspended=true WHERE id=$1',self.t)
+        self.assertEqual([c['business'] for c in (await self.act('workspaces'))['choices']], ['Indigo Labs'])
+        r = await self.client.post('/api/session',headers=proof,json={'choice':selected})
+        self.assertEqual(r.status_code,401)
+
+    async def test_switch_recover_browser(self):
+        await self.activate()
+        await self.second_business()
+        proof = await self.auth('activation-workspaces')
+        await self.browser(SWITCH)
+        await self.locked(self.other)
+        self.assertEqual(await self.db.fetchval('SELECT count(*) FROM private.passkeys WHERE subject=$1',self.person),0)
+        self.assertEqual(await self.db.fetchval('SELECT count(*) FROM private.sessions WHERE subject=$1 AND NOT revoked',self.person),0)
+        r = await self.client.post('/api/activation',headers=proof,json={'op':'workspaces'})
+        self.assertEqual(r.status_code,401)
+        # Issuer auth_time has whole-second precision; a proof in the cutoff second is stale.
+        await asyncio.sleep(1)
+        self.assertEqual((await self.enter())['name'],'Maple Studio')
 
     async def test_y04_replay(self):
         await self.claim()
@@ -350,6 +400,15 @@ class ActivationTests(unittest.IsolatedAsyncioTestCase):
         await self.act(status=409)
         await self.locked()
 
+    async def test_contact_pipeline_roundtrip(self):
+        await self.activate()
+        for i in range(11):
+            self.assertEqual(await self.capture(f'RET{i:02}'),200)
+        await self.browser(RETURNING_CONTACT)
+        page = await self.client.post('/api/enquiries/page',json={'reference':'RET10'})
+        self.assertCountEqual([(e['interest'],e['stage']) for e in page.json()['entries']],
+                              [('Demo','new'),('Second request','qualified')])
+
     async def test_activation_browser(self):
         await self.browser(JOURNEY, seed=True)
         await self.browser(PERMISSIONS)
@@ -413,13 +472,25 @@ class ActivationTests(unittest.IsolatedAsyncioTestCase):
                     # Isolated trusted issuer: no signing key, assertion or cookie in the page.
                     if path=='/api/activation':
                         op=json.loads(action['body'])['op']
+                        if op=='recover':
+                            self.assertEqual(await self.db.fetchval('SELECT count(*) FROM private.sessions WHERE subject=$1 AND tenant=$2 AND NOT revoked',self.person,self.t),0)
+                            self.assertEqual(await self.db.fetchval('SELECT count(*) FROM private.passkeys WHERE subject=$1',self.person),1)
                         if op=='team':
                             browser_client=self.other
-                        headers.update(await self.auth('activation-'+op,sub=member if op=='team' else str(self.person)))
+                        headers.update(await self.auth('activation-'+op,sub=member if op=='team' else str(self.person),
+                                                       independent_factor=op=='recover'))
                     elif path=='/api/invitations/accept':
                         headers.update(await self.auth('join',sub=member))
                     elif path=='/api/session' and action['method']=='POST':
-                        headers.update(await self.auth('session'))
+                        choice=json.loads(action['body']).get('choice')
+                        if choice is None:
+                            headers.update(await self.auth('session'))
+                        else:
+                            for entry in await memberships(self.db,self.person):
+                                if entry.choice(self.person)==choice:
+                                    headers.update(await self.auth('session',selection=choice,
+                                        workspace=str(entry.tenant),generation=str(entry.generation)))
+                                    break
                     res=await browser_client.request(action['method'],path,headers=headers,content=action.get('body'))
                     self.assertLess(res.status_code,500)
                     if path=='/api/workspace' and res.status_code==200 and browser_client is self.client:
@@ -478,11 +549,11 @@ const input=lines[Symbol.asyncIterator]();
       await p.setViewportSize({width,height:820});
       assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     };
-    const deskTargets=async state=>{
+    const checkTargets=async (state,selector)=>{
       const original=p.viewportSize();
       for(const width of [320,390,900,1366]){
         await frame(width);
-        const failures=await p.locator('.desk').evaluate(root=>{
+        const failures=await p.locator(selector).evaluate(root=>{
           const errors=[], boxes=[];
           for(const control of root.querySelectorAll('button,select,input,summary')){
             // Closed details can retain layout boxes without exposing a hit target.
@@ -506,6 +577,7 @@ const input=lines[Symbol.asyncIterator]();
       }
       await p.setViewportSize(original);
     };
+    const deskTargets=state=>checkTargets(state,'.desk');
     const button=name=>p.getByRole('button',{name,exact:true}).last();
     const disabled=async name=>{await button(name).waitFor();assert(await button(name).isDisabled(),name)};
 """
@@ -517,13 +589,87 @@ PERMISSIONS=r"""
     await deskTargets('owner permissions');
 """
 
+SWITCH=r"""
+    await p.goto(origin+'/');await seen('Access overview');
+    await click('Security & access');await click('Add a passkey');await seen('Passkey added.');
+    await click('Workspace details');await click('Sign out and switch workspace');
+    await seen('Verify your identity');await frame(320);
+    await click('Sign in to a workspace');await seen('Maple Studio · workspace owner');await frame(320);
+    await p.evaluate(()=>window.dispatchEvent(new Event('offline')));
+    await seen('Access locked');
+    assert.equal(await p.getByText('Maple Studio · workspace owner').count(),0);
+    await click('Check connection');
+    await click('Sign in to a workspace');await click('Indigo Labs · workspace owner');
+    await seen('Access overview');await frame(1366);await click('Workspace details');
+    assert((await p.locator('body').innerText()).includes('Indigo Labs'));
+    assert(!(await p.locator('body').innerText()).includes('Maple Studio'));
+    await p.goto(origin+'/activate');await click('Recover a lost device');await click('I lost all factors');
+    await seen('Access stays locked');await click('Return to sign in');
+    await click('Recover a lost device');await click('I have another factor');await frame(390);
+    await click('Verify and revoke devices');await seen('Devices revoked');
+    await p.goto(origin+'/');await seen('Sign in or join');await frame(320);
+    await click('Sign in or join');await seen('Verify your identity');
+"""
+
+RETURNING_CONTACT=r"""
+    let reads=0, creates=0, advances=0;
+    p.on('request',r=>{
+      if(r.url()===origin+'/api/enquiries/page') reads++;
+      if(r.url()===origin+'/api/enquiries') creates++;
+      if(r.url()===origin+'/api/enquiries/advance') advances++;
+    });
+    await p.goto(origin+'/');await seen('Access overview');await click('Contacts');
+    const search=p.getByLabel('Search contacts');
+    await seen('Page 1 · 10 shown');
+    let release;
+    const gate=new Promise(done=>release=done);
+    await p.route('**/api/contacts/page',async route=>{await gate;await route.fallback()},{times:1});
+    await search.fill('absent');await search.press('Enter');await seen('Loading…');
+    assert.equal(await p.locator('.pipeline .result').count(),0);release();
+    await seen('No matching contacts. Try another name or code.');await click('Clear search');
+    assert(await search.evaluate(el=>el===document.activeElement));await seen('Page 1 · 10 shown');
+    await p.route('**/api/contacts/page',route=>route.abort(),{times:1});
+    await search.fill(' RET ');await click('Find contacts');await click('Retry loading');
+    await seen('Page 1 · 10 shown');await click('Next');await seen('Page 2 · 1 shown');
+    await p.locator('.result').filter({hasText:'RET10'}).click();await seen('Add enquiry');
+    await p.getByLabel('Display name').fill('Unsaved');await disabled('Add enquiry');
+    await p.getByLabel('Display name').fill('Test');
+    await checkTargets('returning contact','.pipeline');
+    await click('Add enquiry');await seen('Demo');assert.equal(reads,1);
+    assert(await p.getByLabel('Interest',{exact:true}).evaluate(el=>document.activeElement===el));
+    await checkTargets('prefilled enquiry','.pipeline');
+    assert.equal(await p.getByLabel('Contact code').inputValue(),'RET10');
+    assert.equal(await p.getByLabel('Contact name').inputValue(),'Test');
+    await p.getByLabel('Interest',{exact:true}).fill('Second request');
+    await p.getByRole('combobox',{name:'Priority',exact:true}).selectOption('high');await click('Review enquiry');
+    assert.equal(creates,0);await disabled('Back to contact · RET10');await click('Save enquiry');
+    await seen('Enquiry recorded.');await seen('Page 1 · 2 shown');assert.equal(reads,2);
+    await p.getByLabel('Filter priority').selectOption('high');await seen('Page 1 · 1 shown');
+    await p.getByLabel('Created (UTC)').selectOption('7');await seen('Page 1 · 1 shown');
+    await p.getByLabel('Search enquiries').fill('Second');await click('Run search');await seen('Page 1 · 1 shown');
+    await click('Timeline');await checkTargets('filtered timeline','.pipeline');const before=reads;
+    await click('Qualify');await click('Confirm stage');await seen('Enquiry qualified.');await seen('Page 1 · 1 shown');
+    assert.equal(reads,before+1);assert.equal(creates,1);assert.equal(advances,1);
+    assert.equal(await p.getByLabel('Filter priority').inputValue(),'high');
+    assert.equal(await p.getByLabel('Created (UTC)').inputValue(),'7');
+    assert.equal(await p.getByLabel('Search enquiries').inputValue(),'Second');
+    await p.locator('.creation-line article').getByText('Qualified',{exact:true}).waitFor();
+    await p.route('**/api/enquiries/page',route=>route.abort(),{times:1});
+    await p.getByLabel('Filter priority').selectOption('normal');await click('Retry list');
+    await seen('No matching enquiries.');await click('Clear filters');await seen('Page 1 · 10 shown');
+    await click('Back to contact · RET10');await seen('Page 2 · 1 shown');await seen('Add enquiry');
+    assert.equal(await search.inputValue(),'RET');await click('View enquiry history');await seen('Page 1 · 2 shown');
+    assert.equal(await p.getByLabel('Contact code').inputValue(),'');
+    assert.equal(creates,1);assert.equal(advances,1);
+"""
+
 JOURNEY=r"""
     await p.goto(origin+'/activate');
     await seen('Verify your identity');await frame(1366);
-    await click('Verify and continue');await seen('Maple Studio');await frame(390);
+    await click('Set up a business account');await click('Verify and continue');await seen('Maple Studio');await frame(390);
     await p.getByLabel('Brand color').selectOption('grove');await frame(1366);
     await click('Accept owner invitation');await seen('Activate workspace');await frame(320);
-    await p.reload();await click('Verify and continue');await seen('Activate workspace');await frame(1366);
+    await p.reload();await click('Set up a business account');await click('Verify and continue');await seen('Activate workspace');await frame(1366);
     await click('Activate workspace');await seen('Sign in to CRM');await frame(1366);
     await click('Sign in to CRM');await seen('Access overview');
     await seen('Cedar Works');await click('Refresh work');await seen('3 / 200');await seen('3 results');await frame(1366);await click('Customize');await click('+ Add stage');
@@ -571,7 +717,9 @@ JOURNEY=r"""
     assert.equal(await p.getByText('Cedar Works').count(),0);
     assert.equal(await p.getByText('Customize',{exact:true}).count(),0);
     await p.locator('.desk-toggle').filter({hasText:'MAP4'}).click();await frame(390);
-    await deskTargets('employee editor');
+    assert.equal(await p.getByRole('button',{name:'View enquiry history'}).count(),0);
+    await click('Show stage history');await seen('enquiry · created');
+    await deskTargets('employee editor');await click('Hide stage history');
     await click('Save follow-up');await seen('Follow-up scheduled.');await seen('High · Call');
     await p.locator('.desk-toggle').filter({hasText:'MAP4'}).click();await click('Mark complete');
     await seen('Follow-up completed.');await p.locator('.desk-metrics .done').click();
@@ -598,6 +746,7 @@ GRACE=r"""
     await click('Contacts');await p.locator('.result').filter({hasText:'CARE'}).click();
     await disabled('Record consent');assert(await p.getByPlaceholder('Evidence UUID').isDisabled());
     assert(await button('Withdraw').isEnabled());
+    await disabled('Add enquiry');
     await p.getByLabel('Display name').fill('Updated contact');await click('Save contact');
     await p.getByRole('heading',{name:'Updated contact',exact:true}).waitFor();await frame(1366);
     await click('Restrict contact');await click('Confirm decision');await disabled('Review redaction');

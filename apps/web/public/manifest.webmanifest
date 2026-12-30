@@ -1,0 +1,16 @@
+{
+  "id": "/",
+  "name": "OmniFlow CRM",
+  "short_name": "OmniFlow",
+  "description": "Manage enquiries, sales and team follow-ups in your workspace.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f6f8fc",
+  "theme_color": "#1062d5",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

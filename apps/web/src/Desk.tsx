@@ -13,6 +13,7 @@ import {
   Users,
 } from "lucide-react";
 import { post, type Access } from "./Access";
+import { EnquiryHistory } from "./Product";
 import "./desk.css";
 
 const buckets = {
@@ -406,7 +407,7 @@ export function Desk({ workspace: w, name, refresh, open, go }: Props) {
                       <ChevronDown />
                     </button>
                     {editing === row.id && (
-                      <Editor row={row} w={w} save={save} disabled={disabled} open={open} />
+                      <Editor row={row} refresh={refresh} w={w} save={save} disabled={disabled} open={open} />
                     )}
                   </div>
                 ))
@@ -501,12 +502,14 @@ export function Desk({ workspace: w, name, refresh, open, go }: Props) {
 
 function Editor({
   row: r,
+  refresh,
   w,
   save,
   disabled,
   open,
 }: {
   row: Row;
+  refresh: Props["refresh"];
   w: Access;
   save: Save;
   disabled: boolean;
@@ -520,15 +523,24 @@ function Editor({
     [agent, setAgent] = useState(""),
     [review, setReview] = useState(false);
   const key = { id: r.id, revision: r.revision, version: r.version };
+  const [showHistory, setShowHistory] = useState(false);
   const closed = r.stage === "closed";
   return (
     <div className="desk-editor">
       <p>
         {r.interest} · {r.stage}
       </p>
-      <button className="link" onClick={() => open(r.reference)}>
-        View enquiry history <ArrowUpRight />
-      </button>
+      <div className="contact-actions">
+        <button className="link" aria-expanded={showHistory} onClick={() => setShowHistory(!showHistory)}>
+          {showHistory ? "Hide stage history" : "Show stage history"}
+        </button>
+        {["workspace_owner", "admin"].includes(w.capability) && (
+          <button className="link" onClick={() => open(r.reference)}>
+            View enquiry history <ArrowUpRight />
+          </button>
+        )}
+      </div>
+      {showHistory && <EnquiryHistory workspace={w} refresh={refresh} id={r.id} />}
       {!closed && d.rights.includes("schedule") && (
         <form
           className="desk-actions"

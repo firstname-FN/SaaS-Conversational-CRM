@@ -28,6 +28,10 @@ EDIT = {C, H, INDEX, 'AGENTS.md', 'agents/00-START-HERE.md', 'agents/02-GATES.md
         'tests/security/README.md'}
 # AD-13: narrow successor to the verified 77-path 0D snapshot. Keep all legacy checkpoints.
 P1 = {
+    # AH: workspace shell sources and isolated browser checks, never built output.
+    'apps/web/public/manifest.webmanifest', 'apps/web/public/icon-192.png', 'apps/web/public/icon-512.png',
+    'apps/web/src/Pwa.tsx', 'apps/web/src/shell-worker.js', 'apps/web/vite.config.mjs',
+    'tests/security/pwa.cjs',
     'supabase/migrations/020_desk.sql', 'ops/desk.py', 'tests/security/test_desk.py',
     'apps/web/src/Desk.tsx', 'apps/web/src/desk.css',
     'supabase/migrations/019_activation.sql', 'ops/activation.py', 'tests/security/test_activation.py',

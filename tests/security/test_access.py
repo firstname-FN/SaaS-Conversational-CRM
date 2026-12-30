@@ -4,6 +4,7 @@ import json
 import sys
 import time
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 from uuid import UUID, uuid4
 
@@ -124,6 +125,28 @@ class AccessTests(unittest.IsolatedAsyncioTestCase):
         await self.directory(self.owner_client, 'members')
         await self.directory(self.owner_client, 'invitations')
         self.assertEqual(before, await self.db.fetchval(last_used, self.tenant))
+
+    async def test_workspace_revoked_during_read(self):
+        # Commit revocation on a separate connection after the role projections
+        # have been read but before the response can leave the transaction.
+        fetch = asyncpg.Connection.fetch
+        async def revoke_after_activity(connection, query, *args, **kwargs):
+            rows = await fetch(connection, query, *args, **kwargs)
+            if 'crm.activity()' in query:
+                await self.db.execute('UPDATE private.sessions SET revoked=true WHERE tenant=$1',self.tenant)
+            return rows
+
+        with patch.object(asyncpg.Connection, 'fetch', revoke_after_activity):
+            response = await self.owner_client.get('/api/workspace')
+        self.assertEqual(response.status_code,401)
+        self.assertNotIn('controls',response.json())
+        self.assertEqual((await self.owner_client.get('/api/workspace')).status_code,401)
+        self.assertEqual(await self.exchange(self.owner_client,self.owner,'session'),204)
+        restored = await self.read(self.owner_client)
+        self.assertEqual(restored['pipeline'],{})
+        self.assertEqual(restored['intake'],[])
+        self.assertEqual(restored['agents'],[])
+        self.assertEqual(restored['analytics']['contacts'],0)
 
     async def test_concurrent_profile_readback(self):
         changes = {**self.profile, 'name': 'Updated team'}
@@ -1080,7 +1103,8 @@ async function journey(browser) {
     await p.setViewportSize({width:320,height:800});
     assert(await p.evaluate(()=>document.body.scrollWidth<=innerWidth));
     await p.context().setOffline(true);
-    await seen('Finish setup');
+    await seen('Offline · Private workspace locked');
+    assert.equal(await button('Finish setup').count(),0);
     assert.equal(await p.locator('article.enquiry,.console,.overview').count(),0);
     await queue;
     return;
@@ -1128,6 +1152,20 @@ async function journey(browser) {
       getComputedStyle(el).outlineStyle !== 'none'));
     await toggle.click();
   }
+  // Changing orientation can hide the active rail item before matchMedia fires.
+  await details.focus();
+  await p.setViewportSize({ width: 780, height: 390 });
+  await focused('.top button');
+  await press('Enter');
+  await focused('aside .mobile');
+  await click('Help & guidance');
+  await checkAccess('Short landscape help');
+  await press('Escape');
+  await focused('.top button');
+  await press('Enter');
+  await click('Help & guidance');
+  await click('Close');
+  await focused('.top button');
   // Resize with the drawer open: the desktop shell must not remain inert.
   const mainExposed = async () => (await cdp.send('Accessibility.getFullAXTree')).nodes
     .some((node) => !node.ignored && node.role.value === 'main');
@@ -1286,7 +1324,15 @@ async function journey(browser) {
   await focused('h1');
   assert.equal(await p.locator('h1').textContent(),'Workspace profile');
   await click('Edit workspace name');
-  await p.getByRole('dialog').getByRole('textbox').fill('Reviewed team');
+  const editingName = p.getByRole('dialog').getByRole('textbox');
+  await editingName.fill('Reviewed team');
+  // Search shortcuts must not replace an editor or lose its pending value.
+  for (const shortcut of ['Control+k','Meta+k']) {
+    await press(shortcut);
+    await focused('dialog input');
+    assert.equal(await editingName.inputValue(),'Reviewed team');
+    assert.equal(await editingName.getAttribute('aria-label'),'Workspace name');
+  }
   await click('Apply to draft');
   await click('Appearance');
   for (const color of ['Ocean blue','Iris purple','Slate gray','Grove green']) {

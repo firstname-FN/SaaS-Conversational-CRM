@@ -1,4 +1,5 @@
 import { StrictMode, useEffect, useLayoutEffect, useEffectEvent, useRef, useState } from "react";
+import { OfflineLock, useWorkspaceApp } from "./Pwa";
 import { createRoot } from "react-dom/client";
 import {
   Activity,
@@ -257,7 +258,12 @@ function Modal({ title, close, children }: { title: string; close: () => void; c
     node.querySelector<HTMLElement>("[data-initial-focus]")?.focus();
     return () => {
       node.close();
-      if (document.activeElement === document.body) document.querySelector<HTMLElement>("h1")?.focus();
+      // A drawer trigger can be hidden or removed before the native dialog closes.
+      queueMicrotask(() => {
+        if (document.activeElement === document.body && !document.querySelector("dialog[open]")) {
+          document.querySelector<HTMLButtonElement>('[aria-controls="navigation"]')?.focus();
+        }
+      });
     };
   }, []);
   return (
@@ -324,12 +330,22 @@ function useNavigation() {
   const wasOpen = useRef(false);
   useEffect(() => {
     const breakpoint = matchMedia(narrowScreen);
+    // The browser can blur a hidden rail button before dispatching the media change.
+    let railFocused = false;
+    const rememberFocus = (event: FocusEvent) => {
+      railFocused = drawer.current?.contains(event.target as Node) ?? false;
+    };
     const update = () => {
+      if (breakpoint.matches && railFocused) toggle.current?.focus();
       setNarrow(breakpoint.matches);
       setMenu(false);
     };
+    document.addEventListener("focusin", rememberFocus);
     breakpoint.addEventListener("change", update);
-    return () => breakpoint.removeEventListener("change", update);
+    return () => {
+      document.removeEventListener("focusin", rememberFocus);
+      breakpoint.removeEventListener("change", update);
+    };
   }, []);
   useLayoutEffect(() => {
     if (menu) drawer.current?.querySelector("button")?.focus();
@@ -812,8 +828,10 @@ function DraftSetup({
 }
 
 function App() {
+  const pwa = useWorkspaceApp();
   const [profile, setProfile] = useState(empty),
     [workspace, setWorkspace] = useState<Workspace | null>(null);
+  const [activation, setActivation] = useState(false);
   const [configured, setConfigured] = useState(false);
   const manager = !!workspace && ["workspace_owner", "admin"].includes(workspace.capability);
   const pipeline = !!workspace?.pipeline;
@@ -835,6 +853,9 @@ function App() {
   const [status, setStatus] = useState("Checking access…"),
     [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
+  // A cached launch can report online even when the first request cannot connect.
+  const [checkingLaunch, setCheckingLaunch] = useState(() => Boolean(navigator.serviceWorker?.controller));
+  const [offlineMode, setOfflineMode] = useState(!navigator.onLine);
   const generation = useRef(0),
     authenticated = useRef(false);
   const name = profile.name || "Workspace";
@@ -865,6 +886,7 @@ function App() {
       profile.accent !== workspace.accent ||
       profile.zone !== workspace.zone);
   function clearPrivate() {
+    setActivation(false);
     if (authenticated.current) {
       setProfile(empty);
       setFilter({});
@@ -882,7 +904,7 @@ function App() {
     if (document.hidden || !navigator.onLine) return;
     const id = ++generation.current;
     try {
-      const response = await fetch("/api/workspace", { cache: "no-store" });
+      const response = await fetch("/api/workspace", { cache: "no-store", signal: AbortSignal.timeout(15000) });
       if (id !== generation.current) return;
       if (response.ok) {
         const current: Workspace = await response.json();
@@ -908,15 +930,20 @@ function App() {
         authenticated.current = true;
         setConfigured(true);
         setWorkspace(current);
+        setCheckingLaunch(false);
+        setOfflineMode(false);
         setStatus("Verified session");
         return;
       }
       clearPrivate();
       if (response.status !== 401) throw Error();
-      const responseStatus = await fetch("/api/status", { cache: "no-store" });
+      const responseStatus = await fetch("/api/status", { cache: "no-store", signal: AbortSignal.timeout(15000) });
       if (!responseStatus.ok) throw Error();
       const info = await responseStatus.json();
       if (id !== generation.current) return;
+      setCheckingLaunch(false);
+      setOfflineMode(false);
+      setActivation(info.activation === true && info.identity === "configured");
       setConfigured(info.identity === "configured");
       setStatus(
         info.identity === "configured"
@@ -927,6 +954,9 @@ function App() {
       if (id === generation.current) {
         clearPrivate();
         setConfigured(false);
+        // Preserve the existing readback receipt for an interrupted online save.
+        setOfflineMode(checkingLaunch || (offlineMode && Boolean(navigator.serviceWorker?.controller)));
+        setCheckingLaunch(false);
         setStatus("Unable to verify access. Check your connection.");
         if (afterWrite) setNotice("Change received, but the workspace could not refresh. Reconnect and check before retrying.");
       }
@@ -944,33 +974,46 @@ function App() {
     setMenu(false);
     setModal(null);
     setNotice("");
-    requestAnimationFrame(() => heading.current?.focus({ preventScroll: true }));
+    // The prefilled form and restored contact have their own focus targets.
+    if (!selection.newFor && !(i === "contacts" && selection.directory)) {
+      requestAnimationFrame(() => heading.current?.focus({ preventScroll: true }));
+    }
     window.scrollTo(0, 0);
   }
   const heading = useRef<HTMLHeadingElement>(null);
-  const [offlineMode,setOfflineMode]=useState(!navigator.onLine);
+  const main = useRef<HTMLElement>(null);
+  const wasOffline = useRef(false);
+  useLayoutEffect(() => {
+    if (checkingLaunch) return;
+    if (wasOffline.current && !offlineMode) main.current?.focus();
+    wasOffline.current = offlineMode;
+  }, [offlineMode, checkingLaunch]);
   const reconnect = useEffectEvent(() => {
-    setOfflineMode(!navigator.onLine);
-    void sync();
+    if (navigator.onLine) void sync();
   });
   const shortcut = useEffectEvent(() => {
     if (modal === "search") {
       document.querySelector<HTMLInputElement>("dialog[open] input")?.focus();
       return;
     }
+    if (modal || offlineMode || checkingLaunch) return;
     if (document.activeElement === document.body)
       document.querySelector<HTMLButtonElement>(".search")?.focus();
     open("search");
   });
   useEffect(() => {
     function keys(e: KeyboardEvent) {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+      if (e.defaultPrevented || e.isComposing) return;
+      if (!e.altKey && !e.shiftKey && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         shortcut();
       }
       if (e.key === "Escape") setMenu(false);
     }
     function offline() {
+      setMenu(false);
+      setModal(null);
+      setCheckingLaunch(false);
       setOfflineMode(true);
       generation.current++;
       clearPrivate();
@@ -1018,7 +1061,7 @@ function App() {
     if (modal === "zone") setConfirmed((prev) => (prev.includes("zone") ? prev : [...prev, "zone"]));
     setModal(null);
   }
-  async function submit(logout = false) {
+  async function submit(logout = false, switchWorkspace = false) {
     if (!logout && !editable) return;
     generation.current++;
     setBusy(true);
@@ -1026,6 +1069,7 @@ function App() {
     try {
       const r = await fetch(logout ? "/api/session" : "/api/workspace", {
         method: logout ? "DELETE" : "PUT",
+        ...(switchWorkspace ? { signal: AbortSignal.timeout(12000), redirect: "error" as const } : {}),
         headers: {
           "Content-Type": "application/json",
           "X-Omni-Request": "1",
@@ -1045,6 +1089,14 @@ function App() {
         );
         return;
       }
+      if (logout && switchWorkspace) {
+        if (r.status !== 204 || document.hidden || !navigator.onLine) {
+          setNotice("Check your session before switching workspaces.");
+          return;
+        }
+        location.replace("/activate");
+        return;
+      }
       await sync();
       setNotice(logout ? "Signed out." : "Workspace updated.");
     } catch {
@@ -1055,6 +1107,8 @@ function App() {
       setBusy(false);
     }
   }
+  if (offlineMode) return <OfflineLock retry={() => sync()} />;
+  if (checkingLaunch) return <main className="offline-lock"><p role="status">Checking access…</p></main>;
   const colors = (selected: string, onChange: (c: Accent) => void) => (
     <div className="colors" role="group" aria-label="Brand color">
       {(Object.keys(palettes) as Preset[]).map((c) => (
@@ -1121,6 +1175,11 @@ function App() {
         <RefreshCw />
         Check access
       </button>
+      {activation && !workspace && (
+        <button className="secondary" onClick={() => location.assign("/activate")}>
+          <LockKeyhole /> Sign in or recover access
+        </button>
+      )}
       <Passkeys key={workspace?.view_id} workspace={workspace} enabled={configured} refresh={sync} />
     </>
   );
@@ -1129,6 +1188,11 @@ function App() {
       className={`app ${isHex(profile.accent) ? "custom" : profile.accent} ${collapsed ? "compact" : ""} ${menu ? "show" : ""}`}
       style={brandTheme(profile.accent)}
     >
+      {!menu && (
+        <button className="skip-main" onClick={() => main.current?.focus()}>
+          Skip to main content
+        </button>
+      )}
       {menu && (
         <button
           className="shade"
@@ -1188,6 +1252,7 @@ function App() {
           })}
         </nav>
         <div className="bottom">
+          {pwa.button}
           <button onClick={() => open("help")} title="Help">
             <CircleHelp />
             <span>Help & guidance</span>
@@ -1214,7 +1279,12 @@ function App() {
           <span>Workspace</span>
           <ChevronRight size={15} />
           <strong>{navigation[page].title}</strong>
-          <button className="search" onClick={() => open("search")} aria-label="Search settings">
+          <button
+            className="search"
+            onClick={() => open("search")}
+            aria-label="Search settings"
+            aria-keyshortcuts="Control+k Meta+k"
+          >
             <Search />
             <span>Search settings</span>
             <kbd>⌘ K</kbd>
@@ -1226,8 +1296,28 @@ function App() {
             {initials || "W"}
           </button>
         </header>
-        <main className={onboarding ? "onboarding" : grace ? "renewal-grace" : undefined}>
-          {grace && !offlineMode && (
+        <main
+          ref={main}
+          id="workspace-main"
+          tabIndex={-1}
+          className={onboarding ? "onboarding" : grace ? "renewal-grace" : undefined}
+        >
+          {onboarding && activation && (
+            <section className="account-entry">
+              <div>
+                <strong>Access your CRM</strong>
+                <p>Sign in, accept a business invitation or recover a lost device. Setup below is a local draft.</p>
+              </div>
+              <button className="primary" onClick={() => location.assign("/activate")}>
+                Sign in or join <ArrowRight />
+              </button>
+              <button className="secondary" onClick={() => go("security")}>
+                <LockKeyhole /> Use a passkey
+              </button>
+            </section>
+          )}
+          {pwa.notice && <p role="status" className="app-notice">{pwa.notice}</p>}
+          {grace && (
             <div className="callout" role="status"><ShieldCheck/><div>
               <strong>Renewal overdue · Limited access</strong>
               <p>{manager
@@ -1235,10 +1325,6 @@ function App() {
                 : "Work is read-only until renewal. Contact the workspace owner about renewal."}</p>
             </div></div>
           )}
-          {offlineMode && <div className="callout" role="status"><ShieldCheck/><div>
-            <strong>Offline · Private workspace locked</strong>
-            <p>Access will be checked when you reconnect. No changes are queued. Check the latest records before retrying an interrupted action.</p>
-          </div></div>}
           {onboarding ? (
             <header className="setup-heading">
               <Hills />
@@ -1320,13 +1406,17 @@ function App() {
               key={workspace.view_id}
               workspace={workspace}
               refresh={sync}
-              onHistory={(reference) => go("enquiries", { reference })}
+              position={filter.directory}
+              openPipeline={(directory, name) => go("enquiries", {
+                reference: directory.reference, directory, ...(name ? { newFor: name } : {}),
+              })}
             />
           ) : page === "controls" && manager && workspace ? (
             <Controls key={workspace.view_id} workspace={workspace} refresh={sync} />
           ) : page === "enquiries" && workspace ? (
             <Enquiries
               filter={filter}
+              backToContact={() => filter.directory && go("contacts", { directory: filter.directory })}
               key={workspace.view_id + JSON.stringify(filter)}
               workspace={workspace}
               refresh={sync}
@@ -1499,6 +1589,7 @@ function App() {
           {modal === "search" && <SettingsSearch pages={pages} go={go} />}
           {modal === "help" && (
             <>
+              {pwa.guide}
               <p>
                 Enter a workspace name, time zone and brand color, then finish setup. Open Preview to compare
                 desktop and mobile layouts.
@@ -1608,6 +1699,11 @@ function App() {
                 Workspace profile
                 <ChevronRight />
               </button>
+              {workspace?.desk && (
+                <button className="result" disabled={busy || dirty} onClick={() => void submit(true, true)}>
+                  Sign out and switch workspace <ArrowRight />
+                </button>
+              )}
               {workspace ? (
                 <button className="result" disabled={busy} onClick={() => void submit(true)}>
                   Sign out

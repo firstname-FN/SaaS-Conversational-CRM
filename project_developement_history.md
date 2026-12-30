@@ -153,3 +153,18 @@ Owner authorized Step AF workflow guidance and reaffirmed append-only history. L
 
 ## 2026-12-29 · H51
 Owner authorized Step AG documentation only. Added proportional review guidance to existing workflows without replacing protected rules or installing tools. No application or gate changes; product tests not rerun. Independent review remains pending. Date follows the disposable workspace clock.
+
+## 2026-12-29 · H52
+Owner authorized Step AH local PWA implementation and regression only. A disconnected cached launch could report online; require workspace verification instead of relying on the network flag. Exercised synthetic lock, interrupted shell update and recovery in isolated Chromium. Native installation, independent accessibility and release verification remain pending. No deployment, hosted access, payments or spend. Date follows the disposable workspace clock.
+
+## 2026-12-29 · H53
+Owner authorized Step AI local implementation and regression only. Reused activation and recovery policy; kept the membership directory and independent-factor simulation in the isolated issuer fixture. Tested workspace switching and recovery across two businesses with Chromium and disposable PostgreSQL. Real provider enrollment, notifications, physical-device and independent verification remain pending. Date follows the disposable workspace clock.
+
+## 2026-12-29 · H54
+Owner approved Step AJ local CRM usability and regression only. A manager-only lookup could not supply employee history, so the queue now reads the selected enquiry directly under existing permissions. Measured five list reads before and three after for local open, create and qualify. Checked separate enquiries, page-two return, failed reads and control geometry. No hosted work, production performance or independent acceptance claim. Date follows the disposable workspace clock.
+
+## 2026-12-29 · H55
+Owner approved Step AK local device, browser and accessibility work only. Reproduced lost focus, dialog replacement and simulated inset overlap before correction. Checked keyboard, touch emulation, short windows, orientation and offline recovery in Chromium. Physical devices, native zoom, other engines, assistive technology and independent verification remain pending. Date follows the disposable workspace clock.
+
+## 2026-12-29 · H56
+Owner approved Step AL local performance work, controlled synthetic load and regression only. Corrected report-window and worker polling assumptions before comparison. Owner workspace calls fell from 12 to 6. Both pilots reconciled 17 captures after interruption. Burst checkout, sustained performance and independently witnessed recovery remain open. No external activation or production data. Date follows the disposable workspace clock.

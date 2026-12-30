@@ -1,14 +1,16 @@
 """Opt-in local ASGI measurements; use run_local.py with a fresh disposable cluster."""
 import asyncio
-from collections import Counter
+from collections import Counter, defaultdict
 from contextlib import asynccontextmanager
+from contextvars import ContextVar
+from datetime import datetime
 import json
 from math import ceil
 from pathlib import Path
 import sys
 from time import monotonic
 import unittest
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import httpx
 import test_access as fixture
@@ -24,6 +26,21 @@ def percentiles(samples):
 
 def report(**values):
     print(json.dumps(values, sort_keys=True), file=sys.stderr, flush=True)
+
+
+# Label concurrent samples without retaining queries, arguments or session data.
+route_name = ContextVar('route_name', default='setup')
+
+
+class CountedConnection:
+    def __init__(self, db):
+        self.db = db
+        self.calls = 0
+
+    def __getattr__(self, name):
+        if name in ('execute', 'fetch', 'fetchval', 'fetchrow', 'fetchmany'):
+            self.calls += 1
+        return getattr(self.db, name)
 
 
 class Readiness(unittest.IsolatedAsyncioTestCase):
@@ -53,33 +70,58 @@ class Readiness(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(await self.exchange(client,self.owner,'session',tenant),204)
             await self.read(client)
         await self.db.execute('ANALYZE private.enquiries; ANALYZE private.contacts; ANALYZE private.work')
+        self.receipts = set()
+        self.snapshots = []
         self.waits = []
+        self.holds = defaultdict(list)
+        self.calls = defaultdict(list)
         pool = self.app.app.state.runtime
 
         @asynccontextmanager
         async def timed(**kwargs):
             start = monotonic()
             async with pool.acquire(**kwargs) as connection:
-                self.waits.append(monotonic()-start)
-                yield connection
+                acquired = monotonic()
+                self.waits.append(acquired-start)
+                counted = CountedConnection(connection)
+                try:
+                    yield counted
+                finally:
+                    route = route_name.get()
+                    self.holds[route].append(monotonic()-acquired)
+                    self.calls[route].append(counted.calls)
         self.app.app.state.runtime = type('Measured', (), {'acquire':staticmethod(timed)})()
         self.pool = pool
 
     async def request(self, n):
-        # Each 50 offers includes all three routes on both tenants at 80:20.
+        # Each 50 offers covers all four routes on both tenants at 80:20.
         i = int(n//10 % 5 == 4)
         client = self.clients[2*(n%2)+i]
+        route = {9:'capture', 8:'workspace'}.get(n%10, 'search' if n%2 else 'list')
+        token = route_name.set(route)
         start = monotonic()
-        if n%10 == 9:
-            route = 'capture'
-            r = await client.post('/api/enquiries',json=self.intent(reference=f'P{i}-1'))
-        elif n%10 == 8:
-            route = 'workspace'
-            r = await client.get('/api/workspace')
-        else:
-            route = 'search' if n%2 else 'list'
-            r = await client.post('/api/enquiries/page',json={'term':'Item 49' if n%2 else ''})
-        elapsed = monotonic()-start
+        try:
+            if route == 'capture':
+                r = await client.post('/api/enquiries',json=self.intent(reference=f'P{i}-1'))
+            elif route == 'workspace':
+                r = await client.get('/api/workspace')
+            else:
+                r = await client.post('/api/enquiries/page',json={'term':'Item 49' if n%2 else ''})
+            elapsed = monotonic()-start
+        finally:
+            route_name.reset(token)
+        if r.status_code == 200 and route == 'workspace':
+            view = r.json()
+            self.assertTrue(view['view_id'] == client.headers['X-Omni-Context'])
+            self.assertEqual(view['analytics']['contacts'], 100)
+            # Intake is bounded by transaction time; pipeline is not. A newer
+            # capture can already be visible under READ COMMITTED.
+            self.snapshots.append((self.tenants[i], datetime.fromisoformat(view['as_of']),
+                                   view['pipeline']['new'], sum(row['total'] for row in view['intake'])))
+        if r.status_code == 200 and route == 'capture':
+            key = self.tenants[i], UUID(r.json()['id'])
+            self.assertTrue(key not in self.receipts)
+            self.receipts.add(key)
         if r.status_code == 200 and route in ('list','search'):
             entries = r.json()['entries']
             self.assertEqual(len(entries),10)
@@ -104,13 +146,67 @@ class Readiness(unittest.IsolatedAsyncioTestCase):
         age = percentiles([a[0] for a in ages])
         report(backlog=pending,seconds=round(duration,3),facts_per_s=round(pending/duration,1),age_ms=age)
         self.assertLessEqual(age[1],30000)
+        return peers
+
+    async def reconcile(self):
+        # Check exact identities, not just the size of an aggregate. Never print them.
+        records = await self.db.fetch("""SELECT tenant,id,created_at FROM private.enquiries
+            WHERE tenant=ANY($1::uuid[]) AND interest='First enquiry'""", self.tenants)
+        self.assertTrue({(r['tenant'],r['id']) for r in records} == self.receipts)
+        for tenant, as_of, total, intake in self.snapshots:
+            newer = sum(r['tenant']==tenant and r['created_at']>as_of for r in records)
+            self.assertGreaterEqual(intake,500)
+            self.assertLessEqual(0,total-intake)
+            self.assertLessEqual(total-intake,newer)
+        for tenant, client in zip(self.tenants,self.clients[:2]):
+            expected = 500 + sum(t==tenant for t,_ in self.receipts)
+            view = await self.read(client)
+            self.assertEqual(view['pipeline'], {'new':expected})
+            self.assertEqual(sum(row['total'] for row in view['intake']),expected)
+        report(committed=len(records), live_window_differences=sum(t!=i for _,_,t,i in self.snapshots))
+
+    async def recover(self, peers, expected):
+        # After HTTP timing, lose an acknowledgement after durable receipt. Do not
+        # edit deadlines: the remaining peer must wait out the actual lease.
+        first, survivor = peers
+        claim = await first.fetchrow('SELECT * FROM crm.claim_work()')
+        self.assertEqual(claim['queue_name'], 'outbox.v1')
+        self.assertEqual(await worker.transition(first,claim,'receive'), 'received')
+        start = monotonic()
+        first.terminate()
+        async with asyncio.timeout(60):
+            # The worker limit includes idle polls. Drain ready work first, then
+            # let the database clock determine when the abandoned lease is due.
+            result = await worker.consume(survivor, 2*expected, 0)
+            self.assertEqual(result, {'done': 2*expected-1})
+            delay = await self.db.fetchval("""SELECT extract(epoch FROM due-clock_timestamp())::float8
+                FROM private.work WHERE ticket=$1 AND state='leased'""", claim['job'])
+            self.assertGreater(delay,0)
+            await asyncio.sleep(delay)
+            self.assertEqual(await worker.once(survivor),'maintenance')
+        elapsed = monotonic()-start
+        self.assertEqual(await worker.transition(survivor,claim,'ack'), 'stale')
+        self.assertEqual(await self.db.fetchval("SELECT count(*) FROM private.work WHERE state<>'done'"),0)
+        facts = await self.db.fetch('SELECT tenant,entity FROM private.stage_facts WHERE entity=ANY($1::uuid[])',
+                                    [entity for _,entity in self.receipts])
+        self.assertEqual(len(facts),expected)
+        self.assertTrue({tuple(f) for f in facts} == self.receipts)
+        self.assertEqual(await self.db.fetchval('SELECT count(*) FROM private.stage_facts'),1000+expected)
+        report(reconciled=len(facts), stale_ack_rejected=True, recovery_s=round(elapsed,3))
+
+    def reset_samples(self):
+        self.waits.clear()
+        self.calls.clear()
+        self.holds.clear()
 
     async def test_readiness(self):
         warm, measured = {'--probe':(0,20),'--pilot':(20,100),'--soak':(120,1200)}[sys.argv[2]]
-        await self.drain()
+        peers = await self.drain()
         # A separate burst forces checkout contention without changing pool size.
         burst = await asyncio.gather(*(self.request(n) for n in range(50)))
+        self.assertEqual(self.pool.get_idle_size(),self.pool.get_size())
         report(burst_status=dict(Counter(code for _,code,_ in burst)),pool_ms=percentiles(self.waits),
+               idle_after_burst=self.pool.get_idle_size(),
                burst_ms=percentiles([t for _,_,t in burst]))
         self.assertTrue(all(code==200 for _,code,_ in burst))
         if warm:
@@ -122,7 +218,7 @@ class Readiness(unittest.IsolatedAsyncioTestCase):
                 if n == 0:
                     self.assertTrue(all(code==200 for _,code,_ in await asyncio.gather(*tasks)))
                     tasks.clear()
-                    self.waits.clear()
+                    self.reset_samples()
                 await asyncio.sleep(max(0,start+(n+warm)/2-monotonic()))
                 if n>0 and n%400==0:
                     await asyncio.gather(*tasks)
@@ -137,19 +233,23 @@ class Readiness(unittest.IsolatedAsyncioTestCase):
             report(elapsed_s=round(monotonic()-start-warm/2,2),refresh_rounds=refreshes,lag_ms=percentiles(lag))
             self.assertLess(max(lag),0.5)
         else:
-            self.waits.clear()
+            self.reset_samples()
             rows = [await self.request(n) for n in range(measured)]
         report(mode=sys.argv[2],pool_ms=percentiles(self.waits),status=dict(Counter(c for _,c,_ in rows)))
         for name in ('list','search','workspace','capture'):
             times = [t for route,_,t in rows if route==name]
-            report(route=name,count=len(times),ms=percentiles(times))
+            report(route=name,count=len(times),ms=percentiles(times),
+                   hold_ms=percentiles(self.holds[name]),db_calls=sorted(set(self.calls[name])))
             self.assertLessEqual(percentiles(times)[1],600 if name=='capture' else 300)
         self.assertLess(sum(code!=200 for _,code,_ in rows)/measured,0.01)
         self.assertEqual(self.pool.get_idle_size(),self.pool.get_size())
-        # The load phase deliberately leaves its new captures queued. Reconcile
-        # durable intent against successes before the harness destroys the cluster.
+        # Reconcile queued intent before the optional post-timing interruption.
         expected = sum(route=='capture' and code==200 for route,code,_ in burst+rows) + warm//10
+        self.assertEqual(len(self.receipts),expected)
         self.assertEqual(await self.db.fetchval("SELECT count(*) FROM private.work WHERE state='pending'"),expected)
+        await self.reconcile()
+        if sys.argv[2] == '--pilot':
+            await self.recover(peers, expected)
 
 
 if __name__ == '__main__':
